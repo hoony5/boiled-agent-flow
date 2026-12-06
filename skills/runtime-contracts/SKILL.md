@@ -9,3 +9,5 @@ Build the native executable using [the JSON API](../../native/evidence/README.md
 Use journal_verify and journal_fold only with the original canonical event body and pinned digest. Verify contiguous sequence and previous hash; reject corruption, gaps and malformed snapshots. Apply the returned snapshot or delta inside the existing authorized host protocol; never rewrite historical hashes. Use task_transition for the seven basic lifecycle actions. Supply verified host readiness and interlock facts. Do not use the result as authorization, actual execution, independent QA or final acceptance.
 
 No models, network or arbitrary commands are invoked by the native kernel.
+
+Use task_readiness, metric_project/metrics_project, mission_progress and milestone_rollup for read-only projections of host-verified inputs. Do not substitute rounded progress, a metric pass or a readiness result for an actual authorization or independently verified product acceptance.

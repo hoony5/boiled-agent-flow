@@ -8,9 +8,11 @@ pub mod lifecycle;
 pub mod markdown;
 pub mod paired;
 pub mod paired_fixture;
+pub mod progress;
 pub mod qa;
 pub mod reports;
 pub mod retrieval;
+pub mod skill_rank;
 pub mod store;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use common::*;
@@ -59,6 +61,16 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "skill_rank" => skill_rank::rank(decode(request)?),
+        "metric_project" => progress::metric(&v["metric"], arr(v, "observations")?),
+        "metrics_project" => progress::metrics(arr(v, "metrics")?, &v["observations"]),
+        "mission_progress" => progress::mission(decode(v["tasks"].clone())?),
+        "task_readiness" => Ok(progress::readiness(
+            v["enabled"].as_bool().ok_or("invalid_enabled")?,
+            decode(v["dependencies"].clone())?,
+            decode(v["components"].clone())?,
+        )),
+        "milestone_rollup" => progress::milestones(decode(v["leaves"].clone())?),
         "dependency_validate" => {
             graph::validate(&v["tasks"])?;
             Ok(Value::Null)

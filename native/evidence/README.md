@@ -57,6 +57,21 @@ For JSON CLI journal requests, canonical is the exact event body serialized as a
 
 The seven task_transition actions are enable, disable, start, pause, resume, block and retry. Readiness, managed active relay and all authority are host-supplied facts. Returned status, enabled and attempts are pure results, not side effects. Submission, approval, resource admission, durable writes and locks are not implemented by this kernel.
 
+## Skill ranking and progress (v0.9.0)
+
+| Operation | Request fields besides op |
+|---|---|
+| skill_rank | hits, tokens, owners, weak_terms, technologies, penalty_technologies, families, dimensions, phase_dimension, cross_domain, has_job |
+| metric_project | metric, observations |
+| metrics_project | metrics (up to 24), observations (map from metric ID to observation array) |
+| task_readiness | enabled, dependencies: [{id,verified}], components: [{id,enabled,available}] |
+| mission_progress | tasks: [{stage,acceptance,passed_ac,verified}] |
+| milestone_rollup | leaves: [{verified,proofs}] |
+
+Ranking accepts up to 512 candidates and 33 tokens. Each candidate includes chunk_id, skill_name, heading_path, description, content and a facets object. Supply the approved owner vocabulary, weak terms, technical vocabularies and families; no internal role catalog is embedded. phase_dimension is nullable. The result contains only original candidate index, retrieval_score and matched_terms, preserving the caller's original source records. Lexical matches do not establish semantic applicability or authority. Candidate acquisition and source verification remain the caller's responsibility.
+
+Numeric metrics use kind (counter/gauge/ratio), operator (>= or <=), target and minimum_samples; counters sum delta, gauges use the latest value and sample_count, ratios aggregate numerator/denominator. Absent observations remain unknown. A local numeric pass is not independent QA. Mission completion requires exact accepted counts and all tasks verified, even when completion_pct rounds to 100. Waypoint proofs are integer percentages from 0,20,40,60,80,100. The final waypoint counts only host-verified leaves. Neither the readiness nor the progress operation grants any execution or acceptance permission.
+
 ## Compatibility and boundaries
 
 - The v1 SQLite schema, source offsets, chunk IDs, source hashes and evidence semantics are retained. The native index can read the existing v1 index, and the previous reader can read the native index, within the verified migration cases.

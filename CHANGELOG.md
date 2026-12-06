@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Host-parameterized batched native skill ranking, numeric objectives, readiness, mission acceptance and waypoint rollups.
+- Preserve private routing policy and evidence admission in the host; exact completion is independent of rounded display percentage.
+- Differential tests and measured ranking latency; no new dependency crates.
+
 ## 0.8.0
 
 - Native iterative dependency validation, cooperative fencing, legacy canonical-byte journal batch verification/folding, and seven pure task lifecycle actions.

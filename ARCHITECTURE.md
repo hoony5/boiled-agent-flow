@@ -58,7 +58,7 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The public v0.8.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+The public v0.9.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
 
 
 ### Resource and observation calibration (v0.5.0)
@@ -91,7 +91,7 @@ Replay, DAG windows, scheduling, exact search, remaining capacity and calibratio
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.8.0 foundation
+### Design versus the released v0.9.0 foundation
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|
@@ -145,3 +145,7 @@ The native evaluator validates pinned v1/v2 manifests, exact case pairs, actual 
 ## Native runtime contracts (v0.8.0)
 
 The native evidence crate validates an iterative task DAG and cooperative fencing identities, verifies the existing canonical event bytes and folds bounded journal batches, and evaluates seven basic Task lifecycle actions. The host supplies original canonical JSON, nonce, readiness, authorization and managed-worker interlock facts. Journal batching retains legacy snapshots and deltas, original digest values and exact large integers. At most 128 events and 8 MB of canonical event bytes are folded per batch. Durable append, rotation, file locking, state reconciliation, observation callbacks, actual work admission, submission and approval remain host responsibilities. See [migration evidence](docs/runtime-rust-migration.md).
+
+## Native skill ranking and progress projection (v0.9.0)
+
+The native evidence crate batches lexical relevance and ranking using caller-supplied candidate facts and owner/technology policy, without loading the private job catalog. It also projects counter/gauge/ratio objectives, readiness, exact acceptance completion and descendant evidence milestones from host-verified facts. Display rounding cannot declare an incomplete mission COMPLETE. The host remains responsible for source verification, policy, actual side effects, authenticated evidence and independent acceptance. See [migration evidence](docs/projection-rust-migration.md).

@@ -1,0 +1,26 @@
+{
+  "ranking_cases": 45,
+  "metrics_cases": 540,
+  "readiness_cases": 895,
+  "mission_cases": 90,
+  "milestone_cases": 90,
+  "candidate_count": 256,
+  "old_ms": [
+    25.3511,
+    25.7997,
+    25.7621,
+    26.9648,
+    27.3762
+  ],
+  "native_ms": [
+    4.0933,
+    3.8901,
+    3.8621,
+    3.8782,
+    4.1092
+  ],
+  "median_ratio": 6.632143132567287,
+  "model_calls": 0,
+  "old_median_ms": 25.7997,
+  "native_median_ms": 3.8901
+}

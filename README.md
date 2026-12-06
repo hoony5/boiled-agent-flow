@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.8.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v080).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.9.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v090).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.8.0)
+## Public scope (v0.9.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -106,10 +106,12 @@ This is an offline, provider-independent foundation extracted from the existing 
 | `agent_flow_core.local_test_report_qa` | Parse pinned JUnit/TRX reports and require the exact acceptance case IDs. |
 | `agent_flow_core.local_paired_scorecard` | Compare matched trials with pinned evidence; report outcomes, latency and reported usage/cost. Unknown observations remain unknown. |
 | `evidence_rag` | Index approved Markdown sources locally with SQLite FTS5 and return source-linked passages with byte/line evidence. |
+| Native skill ranking | Batch ranking over host-supplied candidate, owner and technology vocabulary. |
+| Native progress projection | Numeric objectives, readiness, AC completion and evidence waypoint rollups. |
 
 ## Installation
 
-Ballistic, Evidence RAG, local QA, paired evaluation, artifact verification, DAG validation, fencing, journal verification/folding and seven basic lifecycle transitions run in native Rust in v0.8.0. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.9.0 adds batched skill candidate ranking, numeric objectives, readiness, completion and milestone rollups to the existing native Ballistic, Evidence RAG, QA, paired evaluation, artifact, dependency, fencing, journal and lifecycle primitives. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -256,3 +258,7 @@ See [security boundaries](SECURITY.md). The local tests and synthetic benchmark 
 ## Native execution contracts
 
 [Runtime contracts skill](skills/runtime-contracts/SKILL.md) covers DAG validation, cooperative fencing, byte-pinned journal verification/folding, and pure lifecycle transitions. These primitives do not authorize execution, write the journal, acquire a host lock or approve a task. See [migration and measurements](docs/runtime-rust-migration.md).
+
+## Native skill ranking and progress projection
+
+The native evidence CLI accepts the host-parameterized skill_rank and progress operations. It never loads an internal job catalog or infers authorization. The private host keeps candidate acquisition, source admission, role routing, independent QA and actual execution. See [the API](native/evidence/README.md) and [migration evidence](docs/projection-rust-migration.md).
