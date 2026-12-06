@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0120)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0130)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.12.0)
+## 공개 범위 (v0.13.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -111,10 +111,11 @@ flowchart TD
 | Native Owned I/O | 파일 소유권·제한 읽기·상태 게시·원장 회전/추가 및 OS 잠금 |
 | Native JSON & Provider Policy | 엄격한 JSON·레거시 정규 바이트·원장 재생·공급자 예약 및 사용량 검증 |
 | Native Provider Response & Attempts | 모델·함수 호출·산출물 범위·Batch 자문·비용 및 실행 시도 검증 |
+| Native SSE & Round Receipts | 증분 SSE 프레임·운영 요약·회차별 사용량 및 비용 배치 |
 
 ## 설치
 
-v0.12.0은 공급자 응답·산출물 범위·Batch 자문 텍스트·오류 분류·비용 추정 및 실행 시도 검증을 기존 Rust 코어에 추가한다. 실제 공급자 호출과 인증·요율표·산출물 쓰기·최종 수용은 호스트 책임이다. Evidence는 Rust 1.89 이상과 Cargo.lock으로 빌드한다.
+v0.13.0은 SSE 프레임 파싱·회차별 사용량·비용 배치 및 복수 회차 집계를 기존 Rust 코어에 추가한다. SSE의 바이트 공급·시간 측정·HTTP·인증과 최종 수용은 호스트 책임이다. Evidence는 Rust 1.89 이상과 Cargo.lock으로 빌드한다.
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -125,7 +126,7 @@ cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 
 [Ballistic 스킬](skills/ballistic/SKILL.md), [Evidence RAG 스킬](skills/evidence-rag/SKILL.md), [로컬 QA 스킬](skills/local-qa/SKILL.md), [대응 실험 평가 스킬](skills/paired-evaluation/SKILL.md), [Ballistic API](native/ballistic/README.md), [Evidence API](native/evidence/README.md)를 참고한다.
 
-기존 호스트 API는 Python 3.11 이상을 사용한다. 검증 원장 재생·소유 JSON 검사·공급자 응답 및 실행 시도 검증은 Rust로 처리한다. 일반 객체 직렬화·모델 인수 파싱·원본 이벤트 열람·실행권·복구·전송은 호스트에 남아 있다. 빌드 후 체크아웃에서 설치한다.
+기존 호스트 API는 Python 3.11 이상을 사용한다. Rust가 SSE 파싱·원장 검증·사용량 및 비용 집계를 수행하며, 일반 객체 직렬화·HTTP 전송·자격 증명·실행권·복구는 호스트에 남아 있다. 빌드 후 체크아웃에서 설치한다.
 
 ```sh
 python -m pip install -e .
@@ -272,3 +273,7 @@ python -B -m unittest discover -s tests -v
 ## 네이티브 공급자 응답 및 실행 시도
 
 [API](native/evidence/README.md) · [이관 검증 및 실측](docs/provider-rust-migration.md). 모델 호출과 요율표·원장 기록 및 승인 권한은 호스트에 남아 있다.
+
+## 네이티브 SSE와 회차별 영수증
+
+[API](native/evidence/README.md) · [이관 검증 및 실측](docs/sse-round-rust-migration.md). HTTP 전송과 자격 증명·실행 권한은 기존 호스트에 남아 있다.

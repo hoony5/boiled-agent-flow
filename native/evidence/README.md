@@ -138,6 +138,26 @@ Cost rates are ordered ordinary input, cached read, 30-minute cache write, 12-ho
 
 Attempt operations check only host-supplied verified state; null resource ceilings remain unbounded. The host owns nonce generation, reservation, actual process/network execution, secure files, independent review and acceptance. No private model catalog or authorization policy is included. The native failure classifier reports fixed codes, not provider error text. Actual SSE framing, HTTP requests and credential handling remain host-owned.
 
+## Incremental SSE and usage batches (v0.13.0)
+
+| Operation | Request fields besides op |
+|---|---|
+| sse_summarize | raw_base64 (SSE fixture), elapsed_seconds (one per decoded event plus final elapsed time) |
+| provider_round_usage | usage, stream |
+| provider_round_raw_usage | rows (per-round usage records) |
+| provider_round_stream | rows |
+| provider_round_summary | rows, tariff, ttl, elapsed_ms |
+| provider_cost_batch | rows: [{usage,tariff,ttl,elapsed_ms}] |
+
+The fixture CLI uses the ordinary bounded JSON request. For streamed inputs the ABI provides two synchronous entry points:
+
+- evidence_sse_consume(read,clock) returns a JSON envelope with response and summary. The clock callback returns elapsed seconds once per parsed event and once at stream completion.
+- evidence_sse_next(read) returns a JSON envelope with one event or null on EOF or [DONE]. The caller retains the same line iterator between calls.
+
+Both read callbacks have the C signature const uint8_t* read(size_t* length). Each non-null byte span must remain readable until the next callback or native function return. Null/zero denotes EOF; null/nonzero denotes host read failure. Clock has signature double clock(void), returns finite elapsed seconds; a nonfinite result is an error. Callbacks execute on the calling thread, not background threads. The caller retains the callbacks for the call and frees the returned JSON once with evidence_free. The Python bridge propagates original iterator/clock exceptions. Stream input is incremental and not subject to the JSON request byte ceiling; memory still depends on the largest event, final response, and sequence tracking. There is no raw-delta history in the summary. Unknown event types are counted by name; raw event contents are not a receipt or an independent acceptance signal.
+
+Round usage preserves nonnegative integer observations including counts above the cost-evidence domain; missing or invalid observations remain null. The aggregate includes raw usage, stream event counts, fixed-point estimates and weighted cache observations using the same existing cost contracts. Costs consume caller-supplied tariff strings; use ttl="mixed" for an unknown TTL (the Python host maps None to that value). No provider transport or tariff lookup is included. Batch results retain input order. Invalid negative event counts are treated as unknown. These operations do not invoke models or grant authority.
+
 ## Compatibility and boundaries
 
 - The v1 SQLite schema, source offsets, chunk IDs, source hashes and evidence semantics are retained. The native index can read the existing v1 index, and the previous reader can read the native index, within the verified migration cases.

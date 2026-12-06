@@ -15,10 +15,12 @@ pub mod provider_attempt;
 pub mod provider_cost;
 pub mod provider_policy;
 pub mod provider_response;
+pub mod provider_rounds;
 pub mod qa;
 pub mod reports;
 pub mod retrieval;
 pub mod skill_rank;
+pub mod sse;
 pub mod store;
 pub mod strict_json;
 pub mod writer_lock;
@@ -69,6 +71,20 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "sse_summarize" => sse::replay(
+            &raw_bytes(v)?,
+            &decode::<Vec<f64>>(v["elapsed_seconds"].clone())?,
+        ),
+        "provider_round_usage" => Ok(provider_rounds::call_usage(&v["usage"], &v["stream"])),
+        "provider_round_raw_usage" => Ok(provider_rounds::raw_usage(arr(v, "rows")?)),
+        "provider_round_stream" => Ok(provider_rounds::stream(arr(v, "rows")?)),
+        "provider_round_summary" => provider_rounds::summarize(
+            arr(v, "rows")?,
+            &v["tariff"],
+            fields(v, "ttl")?,
+            &v["elapsed_ms"],
+        ),
+        "provider_cost_batch" => provider_rounds::cost_batch(arr(v, "rows")?),
         "provider_model_matches" => Ok(json!(provider_response::matching_model(
             &v["actual"],
             fields(v, "expected")?

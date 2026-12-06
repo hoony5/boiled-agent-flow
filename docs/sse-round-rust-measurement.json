@@ -1,0 +1,65 @@
+{
+  "sse_fixture_cases": 180,
+  "sse_error_cases": 11,
+  "large_delta_bytes": 68157440,
+  "round_usage_cases": 320,
+  "round_aggregate_cases": 160,
+  "cost_batch_cases": 800,
+  "sse_fixture_delta_events": 2400,
+  "cost_sample_rows": 400,
+  "samples_ms": {
+    "sse_python": [
+      20.5684,
+      21.0748,
+      17.0319,
+      17.455,
+      16.941,
+      18.7164,
+      22.1185
+    ],
+    "sse_native": [
+      25.6824,
+      25.5557,
+      23.5198,
+      14.8719,
+      21.2893,
+      20.7601,
+      26.0441
+    ],
+    "cost_decimal": [
+      7.5229,
+      7.3598,
+      7.8423,
+      5.3597,
+      8.3207,
+      8.9215,
+      5.6111
+    ],
+    "cost_native_single": [
+      23.0595,
+      27.0941,
+      24.4106,
+      22.4205,
+      24.5693,
+      25.373,
+      18.9765
+    ],
+    "cost_native_batch": [
+      18.5896,
+      18.6899,
+      18.7338,
+      17.6816,
+      17.644,
+      15.162,
+      13.7658
+    ]
+  },
+  "medians_ms": {
+    "sse_python": 18.7164,
+    "sse_native": 23.5198,
+    "cost_decimal": 7.5229,
+    "cost_native_single": 24.4106,
+    "cost_native_batch": 17.6816
+  },
+  "provider_calls": 0
+}

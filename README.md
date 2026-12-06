@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.12.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0120).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.13.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0130).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.12.0)
+## Public scope (v0.13.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -111,10 +111,11 @@ This is an offline, provider-independent foundation extracted from the existing 
 | Native owned I/O | Bounded reads, checked pending publication, journal rotation/append and process-held writer locks. |
 | Native JSON and provider policy | Strict JSON, legacy canonical bytes, direct segment replay, reservation and usage checks. |
 | Native provider response and attempts | Host-supplied response metadata, advisory extraction, cost estimation and attempt guards. |
+| Native SSE and round receipts | Incremental borrowed-line stream parsing, redacted operational metadata, usage and cost batches. |
 
 ## Installation
 
-v0.12.0 adds provider response and artifact-scope validation, Batch advisory extraction, bounded failure classification, fixed-point cost estimates and attempt-admission guards to the existing Rust core. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.13.0 adds incremental SSE framing, operational summaries, per-round usage projection, integrated round receipts and batched cost estimates to the existing Rust core. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -277,3 +278,7 @@ The native evidence crate validates owned JSON and replays complete bounded jour
 ## Native provider response and attempt guards
 
 Provider-result checks and decimal cost estimation are reusable offline operations. The host supplies the approved model, tool, path and tariff and owns actual authorization, secure artifact writes, streaming, credential handling, and transport. Large artifact content is not duplicated across the ABI just to validate its scope. See [API](native/evidence/README.md) and [migration measurements](docs/provider-rust-migration.md).
+
+## Native SSE and round receipts
+
+The caller supplies stream bytes and clock observations synchronously. Rust parses frames and summarizes operations without retaining raw deltas in the summary, and returns the final response for host-side validation. Round usage and cost aggregation share one native path; historical cost receipts can be processed in bounded batches. Actual HTTP transport, credentials, execution authority and product acceptance remain host-owned. [API](native/evidence/README.md) ? [Migration measurements](docs/sse-round-rust-migration.md).

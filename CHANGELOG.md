@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- Native incremental SSE framing, sequence deduplication, terminal validation and operational metadata via synchronous borrowed-line callbacks.
+- Native per-round usage and combined cost/cache/stream receipts; ordered cost batches used by feature reporting.
+- Preserve arbitrary nonnegative integer usage totals and unknown values. Restore unknown-cache-TTL compatibility in the host.
+- Differential and ABI callback tests; no new crates, provider calls or transport changes.
+
 ## 0.12.0
 
 - Native provider result, exact artifact scope, Batch advisory and bounded failure checks.

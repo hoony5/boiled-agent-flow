@@ -1,0 +1,269 @@
+//! Incremental SSE framing and operational metadata, with caller-owned I/O.
+//! The reader supplies a borrowed line valid until the next read. Only the
+//! current frame, sequence identities and final response are retained.
+use crate::common::*;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
+
+pub trait LineSource {
+    fn line(&mut self) -> Result<Option<&[u8]>>;
+}
+
+pub struct Lines<'a>(std::slice::SplitInclusive<'a, u8, fn(&u8) -> bool>);
+fn newline(b: &u8) -> bool {
+    *b == b'\n'
+}
+impl<'a> Lines<'a> {
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self(bytes.split_inclusive(newline as fn(&u8) -> bool))
+    }
+}
+impl LineSource for Lines<'_> {
+    fn line(&mut self) -> Result<Option<&[u8]>> {
+        Ok(self.0.next())
+    }
+}
+
+#[derive(Default)]
+pub struct Frames {
+    data: Vec<u8>,
+    buffered: bool,
+    ended: bool,
+}
+impl Frames {
+    pub fn next(&mut self, source: &mut impl LineSource) -> Result<Option<Value>> {
+        if self.ended {
+            return Ok(None);
+        }
+        while let Some(line) = source.line()? {
+            let line = trim_ending(line);
+            if line.is_empty() {
+                if self.buffered {
+                    return self.finish_frame();
+                }
+            } else if let Some(part) = line.strip_prefix(b"data:") {
+                if self.buffered {
+                    self.data.push(b'\n');
+                }
+                self.data.extend(part.iter().skip_while(|x| **x == b' '));
+                self.buffered = true;
+            } else {
+                require(
+                    [b":".as_slice(), b"event:", b"id:", b"retry:"]
+                        .iter()
+                        .any(|p| line.starts_with(p)),
+                    "responses_sse_invalid_line",
+                )?;
+            }
+        }
+        require(!self.buffered, "responses_sse_truncated_frame")?;
+        self.ended = true;
+        Ok(None)
+    }
+
+    fn finish_frame(&mut self) -> Result<Option<Value>> {
+        self.buffered = false;
+        if self.data == b"[DONE]" {
+            self.ended = true;
+            self.data.clear();
+            return Ok(None);
+        }
+        let value: Value =
+            serde_json::from_slice(&self.data).map_err(|_| "responses_sse_invalid_json")?;
+        self.data.clear();
+        require(
+            value.is_object() && value["type"].is_string(),
+            "responses_sse_invalid_event",
+        )?;
+        Ok(Some(value))
+    }
+}
+fn trim_ending(mut line: &[u8]) -> &[u8] {
+    while line.last().is_some_and(|b| matches!(b, b'\r' | b'\n')) {
+        line = &line[..line.len() - 1];
+    }
+    line
+}
+fn sequence(value: &Value) -> Option<String> {
+    let s = value.as_number()?.to_string();
+    if s.contains(['.', 'e', 'E']) {
+        return None;
+    }
+    Some(if s == "-0" { "0".to_owned() } else { s })
+}
+fn millis(seconds: f64) -> Result<u64> {
+    let ms = seconds * 1000.0;
+    require(
+        ms.is_finite() && ms < u64::MAX as f64,
+        "responses_sse_invalid_clock",
+    )?;
+    Ok(ms.max(0.0) as u64)
+}
+fn output_event(kind: &str) -> bool {
+    matches!(
+        kind,
+        "response.output_item.added"
+            | "response.output_item.done"
+            | "response.function_call_arguments.delta"
+            | "response.output_text.delta"
+    )
+}
+fn failure(kind: &str, event: &Value) -> Option<&'static str> {
+    match kind {
+        "error" => Some("error"),
+        "response.failed" => Some("failed"),
+        "response.incomplete" => Some(
+            match event["response"]["incomplete_details"]["reason"].as_str() {
+                Some("max_output_tokens") => "incomplete_max_output_tokens",
+                Some("content_filter") => "incomplete_content_filter",
+                _ => "incomplete_other",
+            },
+        ),
+        _ => None,
+    }
+}
+#[derive(Default)]
+struct Summary {
+    seen: HashSet<String>,
+    by_type: BTreeMap<String, u64>,
+    count: u64,
+    duplicates: u64,
+    delta_count: u64,
+    delta_bytes: u64,
+    first_event: Option<u64>,
+    first_output: Option<u64>,
+    completed: Option<Value>,
+}
+impl Summary {
+    fn ingest(&mut self, mut event: Value, elapsed: f64) -> Result<()> {
+        if sequence(&event["sequence_number"]).is_some_and(|n| !self.seen.insert(n)) {
+            self.duplicates += 1;
+            return Ok(());
+        }
+        let kind = event["type"].as_str().unwrap();
+        self.count += 1;
+        *self.by_type.entry(kind.to_owned()).or_default() += 1;
+        let elapsed = millis(elapsed)?;
+        self.first_event.get_or_insert(elapsed);
+        if output_event(kind) {
+            self.first_output.get_or_insert(elapsed);
+        }
+        if kind.ends_with(".delta") {
+            self.delta_count += 1;
+            self.delta_bytes += event["delta"].as_str().map_or(0, |s| s.len() as u64);
+        }
+        if let Some(reason) = failure(kind, &event) {
+            return Err(format!("responses_sse_terminal_failure:{reason}"));
+        }
+        if kind == "response.completed" {
+            require(
+                self.completed.is_none(),
+                "responses_sse_multiple_completions",
+            )?;
+            self.completed = event
+                .as_object_mut()
+                .and_then(|o| o.remove("response"))
+                .filter(|v| !v.is_null());
+        }
+        Ok(())
+    }
+    fn finish(self, elapsed: f64) -> Result<Value> {
+        let response = self
+            .completed
+            .filter(|r| r.is_object() && r["status"] == "completed")
+            .ok_or("responses_sse_missing_completed")?;
+        let summary = json!({"transport":"sse","event_count":self.count,
+            "delta_count":self.delta_count,"delta_utf8_bytes":self.delta_bytes,
+            "first_event_ms":self.first_event,"first_output_ms":self.first_output,
+            "elapsed_ms":millis(elapsed)?,"duplicate_sequence_count":self.duplicates,
+            "event_types":self.by_type,"summary_scope":"operational_metadata_only_no_hidden_reasoning"});
+        Ok(Value::Object(
+            [
+                ("response".to_owned(), response),
+                ("summary".to_owned(), summary),
+            ]
+            .into_iter()
+            .collect(),
+        ))
+    }
+}
+pub fn consume(
+    source: &mut impl LineSource,
+    mut elapsed: impl FnMut() -> Result<f64>,
+) -> Result<Value> {
+    let mut frames = Frames::default();
+    let mut summary = Summary::default();
+    while let Some(event) = frames.next(source)? {
+        summary.ingest(event, elapsed()?)?;
+    }
+    summary.finish(elapsed()?)
+}
+pub fn replay(raw: &[u8], times: &[f64]) -> Result<Value> {
+    let mut times = times.iter().copied();
+    let result = consume(&mut Lines::new(raw), || {
+        times.next().ok_or("responses_sse_missing_clock".into())
+    })?;
+    require(times.next().is_none(), "responses_sse_extra_clock")?;
+    Ok(result)
+}
+
+type ReadFn = unsafe extern "C" fn(*mut usize) -> *const u8;
+type ClockFn = unsafe extern "C" fn() -> f64;
+struct CallbackSource(ReadFn);
+impl LineSource for CallbackSource {
+    fn line(&mut self) -> Result<Option<&[u8]>> {
+        let mut len = 0;
+        let ptr = unsafe { (self.0)(&mut len) };
+        if ptr.is_null() {
+            return if len == 0 {
+                Ok(None)
+            } else {
+                Err("responses_sse_host_read_error".into())
+            };
+        }
+        require(len <= isize::MAX as usize, "responses_sse_invalid_buffer")?;
+        // The calling ABI contract requires the host to retain the memory
+        // until the next read callback or the return of the native call.
+        Ok(Some(unsafe { std::slice::from_raw_parts(ptr, len) }))
+    }
+}
+fn reply(result: std::thread::Result<Result<Value>>) -> *mut std::ffi::c_char {
+    let value = match result {
+        Ok(Ok(v)) => json!({"ok":true,"result":v}),
+        Ok(Err(e)) => json!({"ok":false,"error":e}),
+        Err(_) => json!({"ok":false,"error":"internal_native_error"}),
+    };
+    std::ffi::CString::new(value.to_string())
+        .expect("JSON has no literal NUL")
+        .into_raw()
+}
+/// # Safety
+/// Callbacks are synchronous, on the calling thread. Read must return a
+/// readable byte span retained until its next invocation or function return.
+/// Null with length zero means EOF; null with nonzero length means failure.
+/// Clock supplies elapsed seconds. Release returned JSON with evidence_free.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_sse_consume(
+    read: Option<ReadFn>,
+    clock: Option<ClockFn>,
+) -> *mut std::ffi::c_char {
+    reply(std::panic::catch_unwind(|| {
+        let mut source = CallbackSource(read.ok_or("responses_sse_reader_required")?);
+        let clock = clock.ok_or("responses_sse_clock_required")?;
+        consume(&mut source, || {
+            let value = unsafe { clock() };
+            require(value.is_finite(), "responses_sse_invalid_clock")?;
+            Ok(value)
+        })
+    }))
+}
+/// # Safety
+/// Same borrowed-line callback contract as evidence_sse_consume. Returns the
+/// next event or null at EOF/[DONE]. Free returned JSON with evidence_free.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_sse_next(read: Option<ReadFn>) -> *mut std::ffi::c_char {
+    reply(std::panic::catch_unwind(|| {
+        let mut source = CallbackSource(read.ok_or("responses_sse_reader_required")?);
+        Ok(Frames::default().next(&mut source)?.unwrap_or(Value::Null))
+    }))
+}
