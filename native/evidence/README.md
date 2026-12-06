@@ -168,3 +168,7 @@ Round usage preserves nonnegative integer observations including counts above th
 Use paired_compare with a trusted manifest pin. The paired fixture is synthetic; complete pairs, unknown usage and report/output disagreements retain their existing meaning. The compatibility helper compare_frozen requires a matching pinned suite.json; use compare for arbitrary manifest filenames. Index rebuilding refuses unrelated files and uses no-clobber publication for new destinations.
 
 See [Evidence migration](../../docs/evidence-rust-migration.md) and [paired migration](../../docs/paired-rust-migration.md).
+
+## Optional network transport
+
+The v0.14.0 HTTP/SSE library lives in a separate crate, [native/transport](../transport/README.md). This evidence crate remains offline, with its v0.13.0 native manifest and lock unchanged. The network-enabled library reuses its SSE parser.

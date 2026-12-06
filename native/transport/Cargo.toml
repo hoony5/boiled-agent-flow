@@ -1,0 +1,21 @@
+[package]
+name = "boiled-transport"
+version = "0.14.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+description = "Explicitly authorized provider HTTP/SSE transport"
+
+[lib]
+name = "boiled_transport"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+boiled-evidence = { path = "../evidence" }
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
+serde_json = { version = "=1.0.154", features = ["arbitrary_precision", "float_roundtrip"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

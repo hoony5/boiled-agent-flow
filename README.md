@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.13.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0130).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.14.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0140).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.13.0)
+## Public scope (v0.14.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -112,21 +112,24 @@ This is an offline, provider-independent foundation extracted from the existing 
 | Native JSON and provider policy | Strict JSON, legacy canonical bytes, direct segment replay, reservation and usage checks. |
 | Native provider response and attempts | Host-supplied response metadata, advisory extraction, cost estimation and attempt guards. |
 | Native SSE and round receipts | Incremental borrowed-line stream parsing, redacted operational metadata, usage and cost batches. |
+| Optional native HTTP/SSE transport | Fixed-origin POST, verified TLS, no redirects or application-level retry, fused SSE parsing. |
 
 ## Installation
 
-v0.13.0 adds incremental SSE framing, operational summaries, per-round usage projection, integrated round receipts and batched cost estimates to the existing Rust core. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.14.0 adds a separate fixed-origin HTTP/SSE transport library. The offline cores and their dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
 cd boiled-agent-flow
 cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo build --release --locked --manifest-path native/evidence/Cargo.toml
+# Required for transport users and the complete Python test suite:
+cargo build --release --locked --manifest-path native/transport/Cargo.toml
 ```
 
 See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), [Paired evaluation](skills/paired-evaluation/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
 
-For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, general Python object serialization/deserialization, raw event iteration, recovery, execution authority and provider transports remain in the host. Verified journal replay and owned JSON validation now run in Rust. Install from the checkout after building:
+For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, general Python object serialization/deserialization, raw event iteration, recovery, execution authority and other provider transports remain in the host. The optional native transport handles one approved Responses POST; it does not authorize a provider call. Verified journal replay and owned JSON validation now run in Rust. Install from the checkout after building:
 
 ```sh
 python -m pip install -e .
@@ -282,3 +285,7 @@ Provider-result checks and decimal cost estimation are reusable offline operatio
 ## Native SSE and round receipts
 
 The caller supplies stream bytes and clock observations synchronously. Rust parses frames and summarizes operations without retaining raw deltas in the summary, and returns the final response for host-side validation. Round usage and cost aggregation share one native path; historical cost receipts can be processed in bounded batches. Actual HTTP transport, credentials, execution authority and product acceptance remain host-owned. [API](native/evidence/README.md) ? [Migration measurements](docs/sse-round-rust-migration.md).
+
+## Optional native HTTP/SSE transport
+
+See [transport API and trust boundaries](native/transport/README.md) and [local migration measurements](docs/http-rust-migration.md). The network crate is not linked into the offline evidence or Ballistic libraries. Its production entry point performs an actual HTTPS request only when explicitly invoked by an authorized caller. The fixture entry point is restricted to loopback and a dummy credential. No model execution or billing is required to run the tests.

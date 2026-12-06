@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- Optional native fixed-origin HTTPS Responses transport, fused SSE processing and stable redacted failure codes.
+- Preserve caller authorization and cost reservation; no automatic redirects or application-level retries.
+- Real local HTTP ABI tests and untrusted certificate rejection. The existing offline crates and locks are unchanged.
+- Managed host requires direct public-root TLS; required proxies and explicit custom CA overrides are blocked pending compatibility verification.
+
 ## 0.13.0
 
 - Native incremental SSE framing, sequence deduplication, terminal validation and operational metadata via synchronous borrowed-line callbacks.

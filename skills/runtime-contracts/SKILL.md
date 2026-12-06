@@ -19,3 +19,5 @@ Use v0.11.0 json_canonical for bounded legacy canonical bytes and journal_fold_s
 Use v0.12.0 provider result, artifact scope, advisory, cost and attempt operations only with actual host-derived facts and a verified attempt projection. Keep model transport, credentials, secure writes, review and journal authority in the host. Null usage/limits retain their documented meanings; an estimate is never a paid invoice or an execution authorization.
 
 Use v0.13.0 SSE and round receipt operations for local stream replay and accounting only. Preserve the actual transport clock, the host error boundary, unknown usage and cost provenance. Stream output is untrusted evidence, not authority. Do not retain raw deltas or hidden reasoning in operational summaries.
+
+The optional v0.14.0 native transport performs one explicit network-capable Responses POST. Use it only after host authority and budget checks. Never retry automatically on ambiguous outcome, bypass required proxy/CA settings, or accept a provider response without the existing independent host checks. See [transport contract](../../native/transport/README.md).

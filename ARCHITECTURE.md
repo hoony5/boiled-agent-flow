@@ -58,7 +58,7 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The public v0.13.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+The public v0.14.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
 
 
 ### Resource and observation calibration (v0.5.0)
@@ -91,7 +91,7 @@ Replay, DAG windows, scheduling, exact search, remaining capacity and calibratio
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.13.0 foundation
+### Design versus the released v0.14.0 foundation
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|
@@ -165,3 +165,7 @@ The native evidence library validates completed/model-compatible responses, one 
 ## Native SSE and usage batches (v0.13.0)
 
 Rust incrementally parses borrowed lines supplied by a synchronous host callback, checks sequence duplicates and terminal events, and projects count/byte/timing metadata. The final response is returned for host validation; intermediate raw deltas are not stored in the summary. The host retains HTTP transport, time measurement and credentials. Native per-round receipts aggregate nonnegative integer usage, exact cost estimates, cache coverage and stream counts. Cost batches preserve ordering and unknown values; historical feature reporting uses batches of up to 128 receipt requests. No provider transport or approval is introduced. See [migration evidence](docs/sse-round-rust-migration.md).
+
+## Native HTTP/SSE fusion (v0.14.0)
+
+A separate optional native transport library combines fixed-origin HTTPS Responses POST and the existing SSE parser. The offline evidence dependency graph is unchanged. The caller supplies exact authorized body bytes and a credential, and owns cost reservation, permissions, artifact validation and recovery. The transport does not follow redirects or implement application-level retries. Standard public WebPKI roots are used. The managed host rejects required proxies and explicit custom CA overrides instead of silently bypassing them. Other provider paths remain host-owned. See [migration evidence](docs/http-rust-migration.md).

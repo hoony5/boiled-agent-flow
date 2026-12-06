@@ -1,0 +1,32 @@
+{
+  "loopback_equivalence_cases": 3,
+  "untrusted_tls_rejected": true,
+  "events_before_completion": 2400,
+  "samples_ms": {
+    "old_ms": [
+      93.6625,
+      91.5916,
+      116.4605,
+      108.9851,
+      86.5252,
+      94.7361,
+      94.1945
+    ],
+    "native_ms": [
+      8.9577,
+      7.6093,
+      6.2225,
+      6.4582,
+      5.6281,
+      9.0142,
+      7.4656
+    ]
+  },
+  "old_median_ms": 94.1945,
+  "native_median_ms": 7.4656,
+  "median_ratio": 12.617137269609945,
+  "provider_calls": 0,
+  "transport_lock_packages": 86,
+  "new_external_packages_in_transport_lock": 29,
+  "transport_dll_bytes": 6685184
+}

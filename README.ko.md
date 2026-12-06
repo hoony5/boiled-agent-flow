@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0130)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0140)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.13.0)
+## 공개 범위 (v0.14.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -112,21 +112,23 @@ flowchart TD
 | Native JSON & Provider Policy | 엄격한 JSON·레거시 정규 바이트·원장 재생·공급자 예약 및 사용량 검증 |
 | Native Provider Response & Attempts | 모델·함수 호출·산출물 범위·Batch 자문·비용 및 실행 시도 검증 |
 | Native SSE & Round Receipts | 증분 SSE 프레임·운영 요약·회차별 사용량 및 비용 배치 |
+| Native HTTP/SSE Transport | 선택 빌드·고정 주소·TLS 검증·리다이렉트 차단·직접 SSE 처리 |
 
 ## 설치
 
-v0.13.0은 SSE 프레임 파싱·회차별 사용량·비용 배치 및 복수 회차 집계를 기존 Rust 코어에 추가한다. SSE의 바이트 공급·시간 측정·HTTP·인증과 최종 수용은 호스트 책임이다. Evidence는 Rust 1.89 이상과 Cargo.lock으로 빌드한다.
+v0.14.0은 관리형 Responses HTTP 전송과 SSE 파싱을 별도의 Rust 전송 라이브러리에서 통합한다. 오프라인 코어는 기존 의존성을 유지하며, 전송 모듈을 사용할 때만 TLS·HTTP 의존성을 빌드한다. 인증·비용 예약·실행권은 호스트 책임이다.
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
 cd boiled-agent-flow
 cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo build --release --locked --manifest-path native/evidence/Cargo.toml
+cargo build --release --locked --manifest-path native/transport/Cargo.toml
 ```
 
 [Ballistic 스킬](skills/ballistic/SKILL.md), [Evidence RAG 스킬](skills/evidence-rag/SKILL.md), [로컬 QA 스킬](skills/local-qa/SKILL.md), [대응 실험 평가 스킬](skills/paired-evaluation/SKILL.md), [Ballistic API](native/ballistic/README.md), [Evidence API](native/evidence/README.md)를 참고한다.
 
-기존 호스트 API는 Python 3.11 이상을 사용한다. Rust가 SSE 파싱·원장 검증·사용량 및 비용 집계를 수행하며, 일반 객체 직렬화·HTTP 전송·자격 증명·실행권·복구는 호스트에 남아 있다. 빌드 후 체크아웃에서 설치한다.
+기존 호스트 API는 Python 3.11 이상을 사용한다. 관리형 Responses HTTP/SSE는 별도 Rust 전송 라이브러리로 수행하며, 인증·비용 예약·승인·복구와 기타 전송 경로는 호스트에 남아 있다. 전체 회귀 테스트에는 전송 라이브러리 빌드도 필요하다.
 
 ```sh
 python -m pip install -e .
@@ -277,3 +279,7 @@ python -B -m unittest discover -s tests -v
 ## 네이티브 SSE와 회차별 영수증
 
 [API](native/evidence/README.md) · [이관 검증 및 실측](docs/sse-round-rust-migration.md). HTTP 전송과 자격 증명·실행 권한은 기존 호스트에 남아 있다.
+
+## 네이티브 HTTP/SSE 전송
+
+[전송 API 및 신뢰 경계](native/transport/README.md) · [실측 및 검증](docs/http-rust-migration.md). 로컬 시험은 실제 키나 모델 호출을 사용하지 않는다. Batch 등 다른 전송 경로는 아직 호스트에 남아 있다.
