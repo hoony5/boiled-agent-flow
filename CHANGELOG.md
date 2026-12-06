@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Strict bounded JSON, Python-compatible canonical bytes for validated finite numbers, and direct segment verification/folding.
+- Native provider resource-limit, reservation and one-call-per-claim guards; weighted cache usage retains unknown values.
+- Differential compatibility tests and measured journal replay; no new dependency crates or provider calls.
+
 ## 0.10.0
 
 - Native bounded owned-file reads, synchronized create and checked pending publication, immutable journal segment rotation and synchronized append.

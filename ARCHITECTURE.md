@@ -58,7 +58,7 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The public v0.10.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+The public v0.11.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
 
 
 ### Resource and observation calibration (v0.5.0)
@@ -91,7 +91,7 @@ Replay, DAG windows, scheduling, exact search, remaining capacity and calibratio
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.10.0 foundation
+### Design versus the released v0.11.0 foundation
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|
@@ -153,3 +153,7 @@ The native evidence crate batches lexical relevance and ranking using caller-sup
 ## Native owned I/O and writer locks (v0.10.0)
 
 The evidence crate provides bounded owned-file reads, identity-checked create and pending-file publication, journal segment inventory/rotation and durable append, and process-held OS writer locks. ABI lock handles retain actual OS file locks in the calling process. File bytes, canonical serialization and the original journal hashes remain compatible with the previous host. The host still owns strict JSON parsing, canonical bytes, authorization, transaction order, state recovery, and execution. This is cooperative local file protection, not an adversarial filesystem sandbox or a power-loss durability proof. See [migration evidence](docs/io-rust-migration.md).
+
+## Native JSON and provider policy (v0.11.0)
+
+The verified journal reader now reads, strictly parses, canonicalizes, verifies and folds one bounded segment in Rust, returning only its projection and optional ordered observations. The legacy Unicode, sorted-key and finite binary64 byte contract is preserved in the tested compatibility domain; older journal digests are not rewritten. Owned JSON is validated natively before the Python compatibility API constructs its original-order object. General host-object serialization and raw-event iteration remain Python. Generic provider policy validates explicitly supplied limits, approved-provider vocabulary, claim reservations and weighted usage. The host still owns trusted reservation provenance, route/credential policy, cost tariffs, actual provider transport and authority. See [migration evidence](docs/json-policy-rust-migration.md).

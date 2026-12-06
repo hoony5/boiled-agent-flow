@@ -1,7 +1,8 @@
 //! Verify and fold bounded batches of legacy canonical event bytes.
-use crate::common::*;
+use crate::{common::*, journal_io, owned_io, strict_json};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::path::Path;
 const START: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 const MAX_RECORD: usize = 5_000_000;
 const MAX_BATCH: usize = 8_000_000;
@@ -25,14 +26,17 @@ fn event(canonical: &str, digest: &str, seq: u64, previous: &str) -> Result<Valu
         "corrupt_event_chain",
     )?;
     let e: Value = serde_json::from_str(canonical).map_err(|_| "invalid_event_record")?;
+    check_event(&e, seq, previous)?;
+    Ok(e)
+}
+fn check_event(e: &Value, seq: u64, previous: &str) -> Result<()> {
     require(
         e.is_object()
             && e.get("digest").is_none()
             && e["seq"].as_u64() == Some(seq)
             && e["prev_digest"] == previous,
         "corrupt_event_chain",
-    )?;
-    Ok(e)
+    )
 }
 pub fn verify(record: Record, count: u64, previous: &str) -> Result<Value> {
     require(count > 0 && digest_ok(previous), "corrupt_event_chain")?;
@@ -56,6 +60,24 @@ fn merge(out: &mut Value, delta: &Value) -> Result<()> {
         out["component_overrides"] = value.clone();
     }
     Ok(())
+}
+fn apply_event(patch: &mut Value, e: &Value, has: &mut bool, snapshot: &mut bool) -> Result<()> {
+    if let Some(value) = e.get("snapshot") {
+        require(snapshot_ok(value), "invalid_event_snapshot")?;
+        *patch = value.clone();
+        *snapshot = true;
+        *has = true;
+    } else {
+        require(*has, "invalid_event_delta")?;
+        merge(patch, &e["delta"])?;
+    }
+    Ok(())
+}
+fn prefix(seq: u64, previous: &str, has: bool) -> Result<()> {
+    require(
+        digest_ok(previous) && ((seq == 0 && previous == START && !has) || (seq > 0 && has)),
+        "invalid_journal_prefix",
+    )
 }
 pub fn fold(batch: Batch) -> Result<Value> {
     fold_records(
@@ -104,10 +126,7 @@ fn fold_records<'a>(
     mut has: bool,
     records: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Result<Value> {
-    require(
-        digest_ok(previous) && ((seq == 0 && previous == START && !has) || (seq > 0 && has)),
-        "invalid_journal_prefix",
-    )?;
+    prefix(seq, previous, has)?;
     let mut size = 0usize;
     let mut snapshot = false;
     let mut patch = json!({"tasks":{}});
@@ -118,16 +137,71 @@ fn fold_records<'a>(
         require(index < 128 && size <= MAX_BATCH, "journal_batch_limit")?;
         seq = seq.checked_add(1).ok_or("corrupt_event_chain")?;
         let e = event(canonical, digest, seq, previous)?;
-        if let Some(value) = e.get("snapshot") {
-            require(snapshot_ok(value), "invalid_event_snapshot")?;
-            patch = value.clone();
-            snapshot = true;
-            has = true;
-        } else {
-            require(has, "invalid_event_delta")?;
-            merge(&mut patch, &e["delta"])?;
-        }
+        apply_event(&mut patch, &e, &mut has, &mut snapshot)?;
         previous = digest;
     }
     Ok(json!({"seq":seq,"last_digest":previous,"has_state":has,"snapshot":snapshot,"patch":patch}))
+}
+
+/// Parse, canonicalize, verify and fold an entire bounded segment.
+/// Observer delivery happens only after all records in the segment verify.
+pub fn fold_segment(
+    path: &Path,
+    seq: u64,
+    previous: &str,
+    has: bool,
+    observe: bool,
+) -> Result<Value> {
+    prefix(seq, previous, has)?;
+    let raw = owned_io::read(path, journal_io::LEGACY_LIMIT).map_err(|e| {
+        if e == "owned_file_changed" {
+            "state_out_of_sync_use_repair".to_owned()
+        } else {
+            "invalid_event_journal".to_owned()
+        }
+    })?;
+    fold_segment_bytes(&raw, seq, previous, has, observe)
+}
+
+pub fn fold_segment_bytes(
+    raw: &[u8],
+    mut seq: u64,
+    previous: &str,
+    mut has: bool,
+    observe: bool,
+) -> Result<Value> {
+    prefix(seq, previous, has)?;
+    require(
+        raw.len() as u64 <= journal_io::LEGACY_LIMIT,
+        "invalid_event_journal",
+    )?;
+    let mut previous = previous.to_owned();
+    let mut snapshot = false;
+    let mut patch = json!({"tasks":{}});
+    let mut events = Vec::new();
+    for line in raw.split_inclusive(|b| *b == b'\n') {
+        require(line.last() == Some(&b'\n'), "invalid_event_record")?;
+        seq = seq.checked_add(1).ok_or("corrupt_event_chain")?;
+        let mut event = strict_json::object(line).map_err(|_| "invalid_event_record")?;
+        let digest = event
+            .as_object_mut()
+            .unwrap()
+            .remove("digest")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .ok_or("corrupt_event_chain")?;
+        check_event(&event, seq, &previous)?;
+        require(
+            digest_ok(&digest) && sha(&strict_json::canonical(&event)?) == digest,
+            "corrupt_event_chain",
+        )?;
+        apply_event(&mut patch, &event, &mut has, &mut snapshot)?;
+        if observe {
+            event["digest"] = json!(digest);
+            events.push(event);
+        }
+        previous = digest;
+    }
+    Ok(
+        json!({"seq":seq,"last_digest":previous,"has_state":has,"snapshot":snapshot,"patch":patch,"events":events}),
+    )
 }

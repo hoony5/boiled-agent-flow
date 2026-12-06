@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0100)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0110)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.10.0)
+## 공개 범위 (v0.11.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -109,10 +109,11 @@ flowchart TD
 | Native Skill Rank | 호스트가 제공한 후보·직무·기술 어휘의 배치 랭킹 |
 | Native Progress Projection | 수치 목표·준비 상태·AC 완료율·근거 웨이포인트 집계 |
 | Native Owned I/O | 파일 소유권·제한 읽기·상태 게시·원장 회전/추가 및 OS 잠금 |
+| Native JSON & Provider Policy | 엄격한 JSON·레거시 정규 바이트·원장 재생·공급자 예약 및 사용량 검증 |
 
 ## 설치
 
-v0.10.0은 기존 Rust 계산부에 소유 파일 읽기·상태 파일 게시·원장 회전 및 추가 기록·프로세스 간 OS 파일 잠금을 추가한다. 기존 정규 JSON 바이트와 이벤트 해시를 유지한다. Evidence는 Rust 1.89 이상과 Cargo.lock으로 빌드한다.
+v0.11.0은 기존 Rust 코어에 엄격한 JSON 검사·레거시 정규 바이트 계산·원장 세그먼트 직접 재생·공급자 정책 및 캐시 집계를 추가한다. 기존 원장 해시는 유지하며, 실제 공급자 호출이나 권한 부여는 수행하지 않는다. Evidence는 Rust 1.89 이상과 Cargo.lock으로 빌드한다.
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -262,3 +263,7 @@ python -B -m unittest discover -s tests -v
 ## 네이티브 원장 저장 및 잠금
 
 [API](native/evidence/README.md) · [이관 검증 및 실측](docs/io-rust-migration.md). 원본 권한 및 전체 트랜잭션의 잠금 수명과 복구는 호스트가 책임진다.
+
+## 네이티브 JSON 및 공급자 정책
+
+[API](native/evidence/README.md) · [이관 검증 및 실측](docs/json-policy-rust-migration.md). 공급자 호출이나 실행권을 부여하지 않는다.

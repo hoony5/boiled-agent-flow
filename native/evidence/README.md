@@ -91,7 +91,27 @@ ABI additions (same loaded library, UTF-8 JSON input):
 - evidence_owned_read(input,len,output_len) returns a length-delimited buffer, byte 0 followed by data or byte 1 followed by a UTF-8 error. Free once with evidence_buffer_free(pointer,length). Do not use a C-string read for binary data.
 - evidence_lock_request(input,len) accepts {"action":"acquire","run":...,"timeout_ms":...} (1..30000) or {"action":"release","handle":...}. It returns the existing JSON envelope and must be freed with evidence_free. A successful acquisition retains an actual OS file lock until release or process termination. Handles are process-local, not authentication. These functions are ABI-only; a one-shot CLI cannot retain a lock across processes. Rebuild the library before using the new exports.
 
-The Rust library does not grant authorization or apply recovery. Legacy canonical JSON and strict parsing remain in the host.
+The Rust library does not grant authorization or apply recovery. General host-object serialization remains a compatibility responsibility; see the v0.11.0 native strict JSON and verified segment replay operations below.
+
+## Strict JSON and provider guards (v0.11.0)
+
+| Operation | Request fields besides op |
+|---|---|
+| json_canonical | raw_base64 (UTF-8 JSON); returns raw_base64 and sha256 |
+| json_strict_object | raw_base64; returns validated JSON object |
+| journal_fold_segment | path, seq, previous, has_state, observe |
+| provider_settings_validate | config, providers (approved names), fixture_provider |
+| session_limits_validate | provider, maximum (positive integer or null), providers |
+| session_budget_validate | entries, provider, maximum, ticket (optional) |
+| reserved_call_config | config, providers |
+| reserved_call_validate | entries, ticket, provider, attempts |
+| cache_usage_summary | rows, unit |
+
+JSON canonicalization uses sorted Unicode keys, compact separators, UTF-8 and the previous host finite-binary64 decimal convention (including negative zero and exponent spelling). It rejects duplicate keys, nonfinite values, invalid Unicode, more than 128 nesting levels, integers longer than 4,300 digits and documents over 10,000,000 bytes. This is a bounded legacy compatibility codec, not RFC 8785 or a proof of equality for all possible floats. The owned-read ABI accepts strict_json=true to validate a JSON object while returning its original bytes. The compatibility caller constructs the Python object without changing input ordering.
+
+A segment fold reads at most 5,000,000 bytes of owned LF-delimited journal data and verifies sequence, prior digest and original canonical event hash before folding. It returns seq, last_digest, has_state, snapshot, patch and events. events is empty unless observe=true; the caller delivers callbacks only after the segment verifies. The existing canonical-string and raw-batch APIs remain available. The host still generates new event bytes and handles recovery.
+
+Provider settings validate supported provider, positive optional resource ceilings and live/cost acknowledgement. Session policy checks a frozen provider/limit revision and a unique claim. Reserved calls require a single matching pinned reservation and no prior attempt for that claim/generation. The caller must supply its own authenticated policy and journal evidence; no live request, key, model execution, automatic retry, or tariff table is included. Cache usage reports weighted token and row hits; unknown or inconsistent observations never become zero-valued evidence, and invoice_verified is always false.
 
 ## Compatibility and boundaries
 

@@ -13,3 +13,5 @@ No models, network or arbitrary commands are invoked by the native kernel.
 Use task_readiness, metric_project/metrics_project, mission_progress and milestone_rollup for read-only projections of host-verified inputs. Do not substitute rounded progress, a metric pass or a readiness result for an actual authorization or independently verified product acceptance.
 
 For approved storage transactions use the v0.10.0 owned I/O and journal file operations. Preserve the existing canonical bytes, hold a process-lifetime OS writer lock for the complete transaction, and retain pending data for recovery. Never assume a standalone CLI call retains a lock after it exits. Do not use these primitives as authorization or an OS isolation sandbox.
+
+Use v0.11.0 json_canonical for bounded legacy canonical bytes and journal_fold_segment for an owned, verified segment. Preserve all historical digests; native parse/guard success does not grant execution authority. Supply approved provider names and independently verified reservations to provider/session/reserved-call guards. Use cache_usage_summary only for observed usage, not actual billed cost.

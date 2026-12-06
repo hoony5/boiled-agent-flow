@@ -11,11 +11,13 @@ pub mod owned_io;
 pub mod paired;
 pub mod paired_fixture;
 pub mod progress;
+pub mod provider_policy;
 pub mod qa;
 pub mod reports;
 pub mod retrieval;
 pub mod skill_rank;
 pub mod store;
+pub mod strict_json;
 pub mod writer_lock;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use common::*;
@@ -64,6 +66,53 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "provider_settings_validate" => {
+            provider_policy::settings(
+                &v["config"],
+                &strings(&v["providers"])?,
+                fields(v, "fixture_provider")?,
+            )?;
+            Ok(Value::Null)
+        }
+        "session_limits_validate" => {
+            provider_policy::session_limits(
+                &v["provider"],
+                &v["maximum"],
+                &strings(&v["providers"])?,
+            )?;
+            Ok(Value::Null)
+        }
+        "session_budget_validate" => {
+            provider_policy::session_budget(
+                arr(v, "entries")?,
+                &v["provider"],
+                &v["maximum"],
+                v.get("ticket").filter(|x| !x.is_null()),
+            )?;
+            Ok(Value::Null)
+        }
+        "reserved_call_config" => {
+            provider_policy::auto_config(&v["config"], &strings(&v["providers"])?)?;
+            Ok(Value::Null)
+        }
+        "reserved_call_validate" => {
+            provider_policy::reserved_call(
+                arr(v, "entries")?,
+                &v["ticket"],
+                &v["provider"],
+                arr(v, "attempts")?,
+            )?;
+            Ok(Value::Null)
+        }
+        "cache_usage_summary" => Ok(provider_policy::cache_summary(
+            arr(v, "rows")?,
+            fields(v, "unit")?,
+        )),
+        "json_canonical" => {
+            let raw = strict_json::canonical_bytes(&raw_bytes(v)?)?;
+            Ok(json!({"raw_base64":STANDARD.encode(&raw),"sha256":sha(&raw)}))
+        }
+        "json_strict_object" => strict_json::object(&raw_bytes(v)?),
         "owned_inspect" => Ok(json!(owned_io::inspect(Path::new(fields(v, "path")?))?)),
         "owned_read" => Ok(json!(STANDARD.encode(owned_io::read(
             Path::new(fields(v, "path")?),
@@ -148,6 +197,13 @@ pub fn execute(mut request: Value) -> Result<Value> {
             fields(v, "previous")?,
         ),
         "journal_fold" => journal::fold(decode(request)?),
+        "journal_fold_segment" => journal::fold_segment(
+            Path::new(fields(v, "path")?),
+            v["seq"].as_u64().ok_or("invalid_journal_prefix")?,
+            fields(v, "previous")?,
+            v["has_state"].as_bool().ok_or("invalid_journal_prefix")?,
+            v["observe"].as_bool().ok_or("invalid_observation_flag")?,
+        ),
         "task_transition" => Ok(json!(lifecycle::transition(decode(request)?)?)),
         "parse_markdown" => markdown::parse(
             Path::new(fields(v, "path")?),
@@ -285,10 +341,15 @@ pub unsafe extern "C" fn evidence_owned_read(
         require(!input.is_null() && len <= MAX_INPUT, "invalid_input_buffer")?;
         let v: Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
             .map_err(|_| "invalid_read_request")?;
-        owned_io::read(
+        let raw = owned_io::read(
             Path::new(fields(&v, "path")?),
             v["maximum"].as_u64().ok_or("owned_read_limit")?,
-        )
+        )?;
+        if v.get("strict_json").is_some() {
+            require(v["strict_json"] == true, "invalid_read_request")?;
+            strict_json::object(&raw)?;
+        }
+        Ok::<Vec<u8>, String>(raw)
     });
     let (status, raw) = match result {
         Ok(Ok(v)) => (0, v),

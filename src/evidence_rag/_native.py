@@ -112,15 +112,22 @@ def lock_request(**fields):
     return _result(_invoke(library, payload, fn))
 
 
-def read_owned(path, maximum):
+def read_owned(path, maximum, *, strict_json=False):
     library = _load()
     fn = library.evidence_owned_read
     fn.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
     fn.restype = ctypes.c_void_p
-    payload = json.dumps({"path": str(path), "maximum": maximum}).encode("utf-8")
+    payload = _owned_read_request(path, maximum, strict_json)
     size = ctypes.c_size_t()
     ptr = fn(payload, len(payload), ctypes.byref(size))
     return _read_buffer(library, ptr, size.value)
+
+
+def _owned_read_request(path, maximum, strict_json):
+    request = {"path": str(path), "maximum": maximum}
+    if strict_json:
+        request["strict_json"] = True
+    return json.dumps(request).encode("utf-8")
 
 
 def _read_buffer(library, ptr, size):

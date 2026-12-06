@@ -1,0 +1,31 @@
+{
+  "float_values": 508168,
+  "canonical_objects": 305,
+  "provider_settings_cases": 560,
+  "session_cases": 114,
+  "reservation_cases": 60,
+  "cache_cases": 400,
+  "journal_events": 1200,
+  "old_ms": [
+    77.0302,
+    71.6156,
+    76.8177,
+    80.8272,
+    83.3198,
+    72.6031,
+    74.7217
+  ],
+  "native_ms": [
+    30.2761,
+    32.8437,
+    26.8105,
+    30.4437,
+    32.2344,
+    32.1214,
+    29.0035
+  ],
+  "old_median_ms": 76.8177,
+  "native_median_ms": 30.4437,
+  "median_ratio": 2.5232708245055626,
+  "model_calls": 0
+}
