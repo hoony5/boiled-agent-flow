@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+- Allowlist the Responses input-token count endpoint in the native transport.
+- Route six existing auxiliary Responses adapters through the fixed-origin native HTTP reader.
+- Preserve host policy, token count bounds, cost reservation and response validation; exclude admin Costs and external AuthServer URLs.
+- Offline regression and local loopback validation, no real provider calls or new dependencies.
+
 ## 0.15.0
 
 - Native fixed-route streaming response handles for Batch, file transfer and stored Responses recovery.

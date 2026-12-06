@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.15.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0150).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.15.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0160).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.15.0)
+## Public scope (v0.16.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -116,7 +116,7 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-v0.15.0 extends the separate fixed-origin HTTP/SSE library with scoped Batch and stored-response streaming routes. The offline cores and their dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.16.0 adds the fixed-origin input-token count route and migrates six remaining Responses diagnostic, review and generation HTTP adapters to the same Rust transport. The offline cores and their dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -293,3 +293,7 @@ See [transport API and trust boundaries](native/transport/README.md) and [local 
 ## Native streaming provider routes (v0.15.0)
 
 The optional network crate now also exposes scoped streaming HTTP response handles for Batch upload/create/retrieve/cancel/download/probe and stored-response recovery. The private host uses these for Batch, Responses probes, smoke checks and Astra/Solo. The caller retains approval, credential sourcing, error-body handling, file bounds, early response-ID observations and GET-only recovery policy. [Contract](native/transport/README.md) | [Validation](docs/http-stream-rust-migration.md).
+
+## Additional native Responses routes (v0.16.0)
+
+The fixed-origin Rust HTTP layer also handles input-token counting and the existing contract/review/build/shared-memory/five-layer Responses request adapters. Host-side payload policy, quota checks, response validation and error classification remain unchanged. Administrative invoice and online authentication endpoints are intentionally excluded: their authority and URL contracts require separate verification. [Validation](docs/remaining-http-rust-migration.md).

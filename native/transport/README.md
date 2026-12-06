@@ -1,4 +1,4 @@
-# Optional native HTTP/SSE transport (v0.15.0)
+# Optional native HTTP/SSE transport (v0.16.0)
 
 Build the optional native library separately. The evidence and Ballistic crates remain offline and retain their existing dependencies and locks.
 
@@ -29,7 +29,7 @@ The additive raw HTTP interface supports approved requests whose response must b
 
 | Method | Path |
 |---|---|
-| POST | /v1/responses, /v1/files, /v1/batches |
+| POST | /v1/responses, /v1/responses/input_tokens, /v1/files, /v1/batches |
 | POST | /v1/batches/batch_ID/cancel |
 | GET | /v1/batches?limit=1, /v1/batches/batch_ID |
 | GET | /v1/files/file-ID/content (file_ prefix also accepted) |
@@ -43,3 +43,7 @@ The metadata JSON contains method, path, optional content_type, accept and clien
 - transport_close(handle) releases the registered reader (idempotent on an already removed handle). Always close on success, failure or early exit. No implicit resend occurs after a read failure.
 
 The Python compatibility reader uses a bounded BufferedReader, not a complete response JSON copy. The host retains its existing Batch download limits and exclusive writes, Astra stream/line limits, client request IDs and preterminal response-ID observations, and GET-only recovery. The raw interface deliberately exposes untrusted body bytes to the host rather than enforcing model semantics. It has no general URL, proxy or custom-CA support and does not grant authorization. See [v0.15.0 evidence](../../docs/http-stream-rust-migration.md).
+
+## Additional scoped adapters (v0.16.0)
+
+The input-token counter and auxiliary contract, review, generation and diagnostic Responses adapters now use the same fixed-origin native HTTP reader. The input-token endpoint is diagnostic only and does not verify a paid invoice. Admin Costs and external AuthServer URLs are not allowed by this library. Host-level authorization and request policy remain mandatory. See [validation](../../docs/remaining-http-rust-migration.md).

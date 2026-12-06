@@ -173,3 +173,7 @@ A separate optional native transport library combines fixed-origin HTTPS Respons
 ## Native scoped streaming HTTP (v0.15.0)
 
 Alongside the fused SSE entry point, the optional network library exposes fixed-route HTTP response handles. The caller supplies approved request bytes and credentials; Rust validates the method/path/header subset, opens the response once, and reads directly into caller-provided bounded buffers. Handles are process-local and explicitly closed. The private compatibility layer keeps existing Batch file bounds, response metadata, early Astra/Solo response-ID observation, and retrieval-only recovery. No new dependency versions, provider calls, general URL capability, authentication or acceptance authority are introduced. Auxiliary token counting, authentication, invoice and diagnostic HTTP routes remain outside this migration. See [validation](docs/http-stream-rust-migration.md).
+
+## Additional scoped Responses HTTP (v0.16.0)
+
+The native transport allowlist now admits POST /v1/responses/input_tokens. Six auxiliary Responses host adapters reuse the same fixed-origin, TLS-verified, no-redirect native HTTP reader. Authorization, reservation, payload shape and response interpretation remain in Python. Organization Costs and external AuthServer routes are explicitly excluded because their trust boundaries differ. No generic URL routing is introduced.

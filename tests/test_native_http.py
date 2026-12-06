@@ -56,6 +56,20 @@ def open_local(host, method, path, body=b"", **headers):
 
 
 class HttpStreamTests(unittest.TestCase):
+    def test_input_token_count_route(self):
+        body = b'{"model":"fixture","input":"text"}'
+        with server(self._count_reply) as host:
+            with open_local(host, "POST", "/v1/responses/input_tokens", body, content_type="application/json") as reply:
+                self.assertEqual(reply.read(), b'{"object":"response.input_tokens","input_tokens":12}')
+        self._assert_count_route(host.calls, body)
+
+    def _count_reply(self, handler):
+        send(handler, b'{"object":"response.input_tokens","input_tokens":12}')
+
+    def _assert_count_route(self, calls, body):
+        self.assertEqual([(row[0], row[1], row[2]) for row in calls],
+                         [("POST", "/v1/responses/input_tokens", body)])
+
     def test_batch_routes_and_exact_multipart(self):
         body = b"fixture-upload\x00\xff"
         content_type = "multipart/form-data; boundary=agentflow" + "a"*32

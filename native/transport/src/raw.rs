@@ -39,7 +39,7 @@ fn response(s: &str) -> bool {
 }
 fn allowed(method: &str, path: &str) -> bool {
     match (method, path) {
-        ("POST", "/v1/responses" | "/v1/batches" | "/v1/files")
+        ("POST", "/v1/responses" | "/v1/responses/input_tokens" | "/v1/batches" | "/v1/files")
         | ("GET", "/v1/batches?limit=1") => true,
         ("POST", p) => p
             .strip_prefix("/v1/batches/")
