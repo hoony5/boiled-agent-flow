@@ -1,0 +1,25 @@
+{
+  "atomic_json_byte_equal": 30,
+  "journal_append_cases": 40,
+  "journal_segments_equal": 8,
+  "journal_events": 1200,
+  "old_ms": [
+    75.3019,
+    72.5904,
+    99.8626,
+    89.6176,
+    77.7419
+  ],
+  "native_ms": [
+    117.862,
+    96.0817,
+    72.8433,
+    76.4167,
+    74.4377
+  ],
+  "old_median_ms": 77.7419,
+  "native_median_ms": 76.4167,
+  "latency_change_percent": -1.7046148859238053,
+  "legacy_lock_interop": true,
+  "model_calls": 0
+}

@@ -55,7 +55,7 @@ The declarative rubric is `benchmark-declarative-qa.v1`, with a `cases` map keye
 
 For JSON CLI journal requests, canonical is the exact event body serialized as a JSON string with the digest field omitted. The original host byte format (UTF-8, sorted keys, compact separators) remains the contract. For ABI batch ingestion, evidence_journal_fold accepts the same envelope without op, with canonical supplied as a raw JSON object rather than an escaped string. Both paths verify the same digest and return seq, last_digest, has_state, snapshot and patch. A snapshot replaces the prior state; a delta merges task rows and replaces component overrides if present. Fold at most 128 records and 8 MB of canonical bytes per call. The ABI host must rebuild the v0.8.0 library before using the new export.
 
-The seven task_transition actions are enable, disable, start, pause, resume, block and retry. Readiness, managed active relay and all authority are host-supplied facts. Returned status, enabled and attempts are pure results, not side effects. Submission, approval, resource admission, durable writes and locks are not implemented by this kernel.
+The seven task_transition actions are enable, disable, start, pause, resume, block and retry. Readiness, managed active relay and all authority are host-supplied facts. Returned status, enabled and attempts are pure results, not side effects. Submission, approval and resource admission remain host-owned. See v0.10.0 storage primitives below for separate file and lock operations.
 
 ## Skill ranking and progress (v0.9.0)
 
@@ -71,6 +71,27 @@ The seven task_transition actions are enable, disable, start, pause, resume, blo
 Ranking accepts up to 512 candidates and 33 tokens. Each candidate includes chunk_id, skill_name, heading_path, description, content and a facets object. Supply the approved owner vocabulary, weak terms, technical vocabularies and families; no internal role catalog is embedded. phase_dimension is nullable. The result contains only original candidate index, retrieval_score and matched_terms, preserving the caller's original source records. Lexical matches do not establish semantic applicability or authority. Candidate acquisition and source verification remain the caller's responsibility.
 
 Numeric metrics use kind (counter/gauge/ratio), operator (>= or <=), target and minimum_samples; counters sum delta, gauges use the latest value and sample_count, ratios aggregate numerator/denominator. Absent observations remain unknown. A local numeric pass is not independent QA. Mission completion requires exact accepted counts and all tasks verified, even when completion_pct rounds to 100. Waypoint proofs are integer percentages from 0,20,40,60,80,100. The final waypoint counts only host-verified leaves. Neither the readiness nor the progress operation grants any execution or acceptance permission.
+
+## Owned I/O and journal storage (v0.10.0)
+
+| Operation | Request fields besides op |
+|---|---|
+| owned_inspect | path; returns null for a missing file or an opaque identity stamp |
+| owned_read | path, maximum (bytes, at most 10,000,000); returns base64 bytes |
+| owned_create | path, raw_base64; exclusive creation, sync, return stamp |
+| owned_publish | path, expected (destination stamp or null), pending (stamp of path.pending) |
+| journal_parts | run, max_segments (at most 1024) |
+| journal_part_exists | path |
+| journal_rotate | run, seq, needed (bytes), segment_bytes, max_segments |
+| journal_append | run, raw_base64 (one LF-terminated event, at most 600,000 bytes) |
+
+The caller holds its authorized single-writer lock across state inspection, event rotation/append, and state publication. These operations preserve the supplied bytes; they do not canonicalize or authenticate the event. A state file is written to path.pending by owned_create, then published only if both stamps still match. New destinations and archive rotation use no-clobber publication. Failed publication leaves the pending source for explicit recovery. File content is synced before successful return, but power-loss/directory persistence and hostile concurrent writer guarantees are outside this contract. File size is limited and owned file aliases/hardlinks and direct linked paths are refused.
+
+ABI additions (same loaded library, UTF-8 JSON input):
+- evidence_owned_read(input,len,output_len) returns a length-delimited buffer, byte 0 followed by data or byte 1 followed by a UTF-8 error. Free once with evidence_buffer_free(pointer,length). Do not use a C-string read for binary data.
+- evidence_lock_request(input,len) accepts {"action":"acquire","run":...,"timeout_ms":...} (1..30000) or {"action":"release","handle":...}. It returns the existing JSON envelope and must be freed with evidence_free. A successful acquisition retains an actual OS file lock until release or process termination. Handles are process-local, not authentication. These functions are ABI-only; a one-shot CLI cannot retain a lock across processes. Rebuild the library before using the new exports.
+
+The Rust library does not grant authorization or apply recovery. Legacy canonical JSON and strict parsing remain in the host.
 
 ## Compatibility and boundaries
 

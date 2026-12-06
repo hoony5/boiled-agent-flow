@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Native bounded owned-file reads, synchronized create and checked pending publication, immutable journal segment rotation and synchronized append.
+- ABI process-held OS file locks and a byte-buffer read ABI, with existing host recovery and canonical serialization preserved.
+- File byte, journal replay and legacy lock interoperability verification; no additional crates.
+
 ## 0.9.0
 
 - Host-parameterized batched native skill ranking, numeric objectives, readiness, mission acceptance and waypoint rollups.

@@ -4,8 +4,10 @@ pub mod common;
 pub mod fencing;
 pub mod graph;
 pub mod journal;
+pub mod journal_io;
 pub mod lifecycle;
 pub mod markdown;
+pub mod owned_io;
 pub mod paired;
 pub mod paired_fixture;
 pub mod progress;
@@ -14,6 +16,7 @@ pub mod reports;
 pub mod retrieval;
 pub mod skill_rank;
 pub mod store;
+pub mod writer_lock;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use common::*;
 use serde_json::{json, Value};
@@ -61,6 +64,46 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "owned_inspect" => Ok(json!(owned_io::inspect(Path::new(fields(v, "path")?))?)),
+        "owned_read" => Ok(json!(STANDARD.encode(owned_io::read(
+            Path::new(fields(v, "path")?),
+            v["maximum"].as_u64().ok_or("owned_read_limit")?
+        )?))),
+        "owned_create" => Ok(json!(owned_io::create(
+            Path::new(fields(v, "path")?),
+            &raw_bytes(v)?
+        )?)),
+        "owned_publish" => {
+            owned_io::publish(
+                Path::new(fields(v, "path")?),
+                decode(v["expected"].clone())?,
+                decode(v["pending"].clone())?,
+            )?;
+            Ok(Value::Null)
+        }
+        "journal_parts" => Ok(json!(journal_io::parts(
+            Path::new(fields(v, "run")?),
+            offset(&v["max_segments"])?
+        )?)),
+        "journal_part_exists" => Ok(json!(journal_io::part_exists(Path::new(fields(
+            v, "path"
+        )?))?)),
+        "journal_rotate" => {
+            journal_io::rotate(
+                Path::new(fields(v, "run")?),
+                v["seq"].as_u64().ok_or("invalid_event_segments")?,
+                v["needed"].as_u64().ok_or("invalid_event_segments")?,
+                v["segment_bytes"]
+                    .as_u64()
+                    .ok_or("invalid_event_segments")?,
+                offset(&v["max_segments"])?,
+            )?;
+            Ok(Value::Null)
+        }
+        "journal_append" => {
+            journal_io::append(Path::new(fields(v, "run")?), &raw_bytes(v)?)?;
+            Ok(Value::Null)
+        }
         "skill_rank" => skill_rank::rank(decode(request)?),
         "metric_project" => progress::metric(&v["metric"], arr(v, "observations")?),
         "metrics_project" => progress::metrics(arr(v, "metrics")?, &v["observations"]),
@@ -200,6 +243,73 @@ pub fn respond(input: &[u8]) -> Value {
         Ok(Ok(value)) => json!({"ok":true,"result":value}),
         Ok(Err(reason)) => json!({"ok":false,"error":reason}),
         Err(_) => json!({"ok":false,"error":"internal_native_error"}),
+    }
+}
+fn raw_bytes(v: &Value) -> Result<Vec<u8>> {
+    STANDARD
+        .decode(fields(v, "raw_base64")?)
+        .map_err(|_| "invalid_byte_encoding".into())
+}
+/// # Safety
+/// Input points to len readable bytes. Release the response with evidence_free.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_lock_request(input: *const u8, len: usize) -> *mut c_char {
+    let result = std::panic::catch_unwind(|| {
+        require(!input.is_null() && len <= MAX_INPUT, "invalid_input_buffer")?;
+        let v: Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
+            .map_err(|_| "invalid_lock_request")?;
+        writer_lock::request(v)
+    });
+    let reply = match result {
+        Ok(Ok(v)) => json!({"ok":true,"result":v}),
+        Ok(Err(e)) => json!({"ok":false,"error":e}),
+        Err(_) => json!({"ok":false,"error":"internal_native_error"}),
+    };
+    CString::new(reply.to_string())
+        .expect("JSON has no literal NUL")
+        .into_raw()
+}
+/// # Safety
+/// Input points to len readable bytes and output_len to a writable usize.
+/// Output begins with byte 0 (data) or 1 (UTF-8 error). Free with evidence_buffer_free.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_owned_read(
+    input: *const u8,
+    len: usize,
+    output_len: *mut usize,
+) -> *mut u8 {
+    if output_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    let result = std::panic::catch_unwind(|| {
+        require(!input.is_null() && len <= MAX_INPUT, "invalid_input_buffer")?;
+        let v: Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
+            .map_err(|_| "invalid_read_request")?;
+        owned_io::read(
+            Path::new(fields(&v, "path")?),
+            v["maximum"].as_u64().ok_or("owned_read_limit")?,
+        )
+    });
+    let (status, raw) = match result {
+        Ok(Ok(v)) => (0, v),
+        Ok(Err(e)) => (1, e.into_bytes()),
+        Err(_) => (1, b"internal_native_error".to_vec()),
+    };
+    let mut bytes = Vec::with_capacity(raw.len() + 1);
+    bytes.push(status);
+    bytes.extend(raw);
+    let bytes = bytes.into_boxed_slice();
+    unsafe {
+        *output_len = bytes.len();
+    }
+    Box::into_raw(bytes) as *mut u8
+}
+/// # Safety
+/// ptr and len identify an outstanding buffer returned by evidence_owned_read.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_buffer_free(ptr: *mut u8, len: usize) {
+    if !ptr.is_null() {
+        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) });
     }
 }
 #[no_mangle]

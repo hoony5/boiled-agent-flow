@@ -80,14 +80,14 @@ impl Roots {
         )
     }
 }
-#[derive(Debug, PartialEq, Eq)]
-struct Identity {
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Identity {
     dev: u64,
     id: u64,
-    links: u64,
+    pub(crate) links: u64,
 }
 #[cfg(windows)]
-fn identity(file: &File) -> Result<Identity> {
+pub(crate) fn identity(file: &File) -> Result<Identity> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
@@ -104,7 +104,7 @@ fn identity(file: &File) -> Result<Identity> {
     })
 }
 #[cfg(unix)]
-fn identity(file: &File) -> Result<Identity> {
+pub(crate) fn identity(file: &File) -> Result<Identity> {
     use std::os::unix::fs::MetadataExt;
     let m = io(file.metadata())?;
     Ok(Identity {
@@ -114,7 +114,7 @@ fn identity(file: &File) -> Result<Identity> {
     })
 }
 #[cfg(not(any(unix, windows)))]
-fn identity(_: &File) -> Result<Identity> {
+pub(crate) fn identity(_: &File) -> Result<Identity> {
     Err("unsupported_file_identity_platform".into())
 }
 pub fn bounded(

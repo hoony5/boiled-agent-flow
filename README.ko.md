@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v090)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0100)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.9.0)
+## 공개 범위 (v0.10.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -108,10 +108,11 @@ flowchart TD
 | `evidence_rag` | SQLite FTS5 기반 원본 문서 검색 및 바이트·줄·해시 근거 확인 |
 | Native Skill Rank | 호스트가 제공한 후보·직무·기술 어휘의 배치 랭킹 |
 | Native Progress Projection | 수치 목표·준비 상태·AC 완료율·근거 웨이포인트 집계 |
+| Native Owned I/O | 파일 소유권·제한 읽기·상태 게시·원장 회전/추가 및 OS 잠금 |
 
 ## 설치
 
-v0.9.0부터 기존 네이티브 기능에 스킬 후보 배치 랭킹, 수치 목표, 준비 상태, 완료율 및 웨이포인트 집계를 추가한다. 독립 CLI는 Python이나 공급자 키가 필요 없다. 호스트는 승인된 후보·직무 정책·검증 상태·권한·실제 실행을 제공한다. Cargo.lock 기준으로 빌드한다(Evidence는 Rust 1.89 이상).
+v0.10.0은 기존 Rust 계산부에 소유 파일 읽기·상태 파일 게시·원장 회전 및 추가 기록·프로세스 간 OS 파일 잠금을 추가한다. 기존 정규 JSON 바이트와 이벤트 해시를 유지한다. Evidence는 Rust 1.89 이상과 Cargo.lock으로 빌드한다.
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -122,7 +123,7 @@ cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 
 [Ballistic 스킬](skills/ballistic/SKILL.md), [Evidence RAG 스킬](skills/evidence-rag/SKILL.md), [로컬 QA 스킬](skills/local-qa/SKILL.md), [대응 실험 평가 스킬](skills/paired-evaluation/SKILL.md), [Ballistic API](native/ballistic/README.md), [Evidence API](native/evidence/README.md)를 참고한다.
 
-기존 호스트 호환 API에는 Python 3.11 이상(레거시 SQL 어댑터에는 SQLite FTS5)이 필요하다. 교체된 Rust 계산부는 Python 구현으로 되돌아가지 않는다. 호스트별 SQL·콜백·오케스트레이션은 Python에 남아 있다. 빌드 후 체크아웃에서 설치한다.
+기존 호스트 API는 Python 3.11 이상을 사용한다. 파일 I/O 및 OS 잠금은 Rust에 연결하며, 기존 정규 직렬화·엄격한 JSON 파싱·복구 정책·권한·오케스트레이션은 호스트에 남아 있다. 빌드 후 체크아웃에서 설치한다.
 
 ```sh
 python -m pip install -e .
@@ -257,3 +258,7 @@ python -B -m unittest discover -s tests -v
 ## 네이티브 랭킹 및 진행 상태
 
 [네이티브 API](native/evidence/README.md) · [이관 검증 및 실측](docs/projection-rust-migration.md). 내부 직무별 스킬 정책 및 실제 작업 권한은 호스트에 남아 있다.
+
+## 네이티브 원장 저장 및 잠금
+
+[API](native/evidence/README.md) · [이관 검증 및 실측](docs/io-rust-migration.md). 원본 권한 및 전체 트랜잭션의 잠금 수명과 복구는 호스트가 책임진다.

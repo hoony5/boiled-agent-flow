@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.9.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v090).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.10.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0100).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.9.0)
+## Public scope (v0.10.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -108,10 +108,11 @@ This is an offline, provider-independent foundation extracted from the existing 
 | `evidence_rag` | Index approved Markdown sources locally with SQLite FTS5 and return source-linked passages with byte/line evidence. |
 | Native skill ranking | Batch ranking over host-supplied candidate, owner and technology vocabulary. |
 | Native progress projection | Numeric objectives, readiness, AC completion and evidence waypoint rollups. |
+| Native owned I/O | Bounded reads, checked pending publication, journal rotation/append and process-held writer locks. |
 
 ## Installation
 
-v0.9.0 adds batched skill candidate ranking, numeric objectives, readiness, completion and milestone rollups to the existing native Ballistic, Evidence RAG, QA, paired evaluation, artifact, dependency, fencing, journal and lifecycle primitives. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.10.0 adds owned-file reads, checked state publication, journal file rotation/append, and process-held OS writer locks to the existing Rust core. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -122,7 +123,7 @@ cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 
 See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), [Paired evaluation](skills/paired-evaluation/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
 
-For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, canonical serialization, durable journal writes, locks, admission and orchestration remain Python. Install from the checkout after building:
+For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, legacy canonical serialization and strict JSON parsing, recovery policy, admission and orchestration remain Python. The normal host file I/O and writer lock now use Rust. Install from the checkout after building:
 
 ```sh
 python -m pip install -e .
@@ -262,3 +263,7 @@ See [security boundaries](SECURITY.md). The local tests and synthetic benchmark 
 ## Native skill ranking and progress projection
 
 The native evidence CLI accepts the host-parameterized skill_rank and progress operations. It never loads an internal job catalog or infers authorization. The private host keeps candidate acquisition, source admission, role routing, independent QA and actual execution. See [the API](native/evidence/README.md) and [migration evidence](docs/projection-rust-migration.md).
+
+## Native journal storage and writer locks
+
+The native library retains file identity and ownership checks, byte-preserving publication, the existing journal format and the host recovery protocol. OS locks are held by the same ABI process, not a standalone CLI invocation. The caller authorizes paths and side effects and holds the lock across the complete transaction. [API](native/evidence/README.md) ? [Migration evidence](docs/io-rust-migration.md).

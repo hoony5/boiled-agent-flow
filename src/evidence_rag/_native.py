@@ -101,3 +101,37 @@ def _journal_payload(seq, previous, has_state, records):
 def _journal_record(raw, digest):
     pin = json.dumps(digest, ensure_ascii=True).encode("ascii")
     return b'{"canonical":' + raw + b',"digest":' + pin + b'}'
+
+
+def lock_request(**fields):
+    library = _load()
+    fn = library.evidence_lock_request
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    fn.restype = ctypes.c_void_p
+    payload = json.dumps(fields, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+    return _result(_invoke(library, payload, fn))
+
+
+def read_owned(path, maximum):
+    library = _load()
+    fn = library.evidence_owned_read
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    fn.restype = ctypes.c_void_p
+    payload = json.dumps({"path": str(path), "maximum": maximum}).encode("utf-8")
+    size = ctypes.c_size_t()
+    ptr = fn(payload, len(payload), ctypes.byref(size))
+    return _read_buffer(library, ptr, size.value)
+
+
+def _read_buffer(library, ptr, size):
+    if not ptr or size < 1:
+        raise RuntimeError("invalid native owned-read buffer")
+    free = library.evidence_buffer_free
+    free.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    free.restype = None
+    try:
+        if ctypes.c_ubyte.from_address(ptr).value != 0:
+            raise EvidenceRagError(ctypes.string_at(ptr + 1, size - 1).decode("utf-8"))
+        return ctypes.string_at(ptr + 1, size - 1)
+    finally:
+        free(ptr, size)
