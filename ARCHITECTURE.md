@@ -58,7 +58,7 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The public v0.5.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+The public v0.6.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
 
 
 ### Resource and observation calibration (v0.5.0)
@@ -91,7 +91,7 @@ Replay, DAG windows, scheduling, exact search, remaining capacity and calibratio
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.5.0 foundation
+### Design versus the released v0.6.0 foundation
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|
@@ -133,3 +133,7 @@ Neither package imports the other. The core shares small canonical-hash, identif
 ## Evaluation of the philosophy
 
 Treat single-agent and multi-agent execution as two arms of an experiment, not as different definitions of success. Freeze goal, accessible inputs, tools, permissions, model settings and acceptance cases; vary execution strategy, record actual cost and latency, and compare matched outcomes. The included synthetic fixture tests the comparison machinery, not the hypothesis itself.
+
+## Native evidence and QA (v0.6.0)
+
+The standalone CLI and ABI v1 share one Rust implementation for Markdown evidence, SQLite FTS5, source verification, declarative QA and JUnit/TRX results. The host still owns source authorization, trusted pins, independent acceptance, orchestration and paired scorecard aggregation. The native checker does not execute tests or infer product acceptance. See [the native contract](native/evidence/README.md) and [migration evidence](docs/evidence-rust-migration.md).

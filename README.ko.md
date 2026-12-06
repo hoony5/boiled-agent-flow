@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.5.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v050)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.6.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v060)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.5.0)
+## 공개 범위 (v0.6.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -109,17 +109,18 @@ flowchart TD
 
 ## 설치
 
-Ballistic 계산부는 v0.5.0부터 Rust로 실행한다. 독립 스킬 CLI는 Python이나 공급자 키가 필요 없다. Cargo.lock 기준으로 빌드한다.
+v0.6.0부터 Ballistic·Evidence RAG·로컬 QA의 핵심 계산은 Rust로 실행한다. 독립 CLI는 Python이나 공급자 키가 필요 없으며 Evidence RAG에는 SQLite FTS5가 포함된다. Cargo.lock 기준으로 빌드한다(Evidence는 Rust 1.89 이상).
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
 cd boiled-agent-flow
 cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
+cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 ```
 
-[Rust 스킬](skills/ballistic/SKILL.md) 및 [JSON API](native/ballistic/README.md)를 참고한다.
+[Ballistic 스킬](skills/ballistic/SKILL.md), [Evidence RAG 스킬](skills/evidence-rag/SKILL.md), [로컬 QA 스킬](skills/local-qa/SKILL.md), [Ballistic API](native/ballistic/README.md), [Evidence API](native/evidence/README.md), [이관 검증 및 실측](docs/evidence-rust-migration.md)을 참고한다.
 
-기존 Python 호환 API·QA·Evidence RAG에는 Python 3.11 이상(검색에는 SQLite FTS5)이 필요하다. Ballistic 호환 계층은 빌드된 라이브러리를 사용하며 Python 계산으로 되돌아가지 않는다.
+기존 호스트 호환 API에는 Python 3.11 이상(레거시 SQL 어댑터에는 SQLite FTS5)이 필요하다. 교체된 Rust 계산부는 Python 구현으로 되돌아가지 않는다. 호스트별 SQL·콜백과 paired scorecard 집계는 Python에 남아 있다. 빌드 후 체크아웃에서 설치한다.
 
 ```sh
 python -m pip install -e .
@@ -212,7 +213,7 @@ print(result["scaled"]["selected"]["window_ms"])
 
 
 
-## 제한된 최적성 검증과 실행 중 궤적 보정 (v0.5.0)
+## 제한된 최적성 검증과 실행 중 궤적 보정 (v0.6.0)
 
 `ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)`는 휴리스틱 레인 계획에 제한된 완전탐색을 추가한다. 목적함수는 동일한 비선점형 작업자 레인, 고정 선행·충돌 직렬화 간선, 선언 소요 시간 상한을 가정한 완료 시간이다. 하한은 임계 경로와 전체 작업량/용량(올림)의 최댓값이다. 하한 일치 또는 탐색 완전 종료 시 해당 모델의 최적성을 확인한다. 탐색 예산 소진 시 하한·상한의 차이를 보고한다. 최대 9개 작업, 최대 50,000 탐색 노드로 제한한다. 미확인 시간에는 유한 최적성을 주장하지 않는다.
 
@@ -237,6 +238,7 @@ print(current["status"], current["selected"])
 
 ```sh
 cargo test --locked --manifest-path native/ballistic/Cargo.toml
+cargo test --release --locked --manifest-path native/evidence/Cargo.toml
 python -B -m unittest discover -s tests -v
 ```
 

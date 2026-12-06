@@ -1,0 +1,362 @@
+use crate::{common::*, store};
+use regex::Regex;
+use rusqlite::{params_from_iter, Connection, Row};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::LazyLock,
+};
+static TERM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)[a-z][a-z0-9_-]*|[가-힣]{2,}").unwrap());
+pub fn terms(query: &str, aliases: &[String], stop: &[String]) -> Result<Vec<String>> {
+    require(
+        !query.is_empty() && query.chars().count() <= 3000,
+        "evidence_rag_query_missing_or_too_large",
+    )?;
+    let ignored: BTreeSet<_> = stop.iter().collect();
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for word in TERM
+        .find_iter(query)
+        .map(|m| m.as_str())
+        .chain(aliases.iter().map(String::as_str))
+    {
+        let word = word.to_lowercase();
+        if (2..=40).contains(&word.chars().count())
+            && !ignored.contains(&word)
+            && seen.insert(word.clone())
+        {
+            out.push(word);
+            if out.len() == 32 {
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+fn boundary(c: Option<char>) -> bool {
+    c.is_none_or(|x| !x.is_ascii_lowercase() && !x.is_ascii_digit())
+}
+pub fn word_present(term: &str, content: &str) -> bool {
+    if term.is_empty() {
+        return false;
+    }
+    let mut start = 0;
+    while let Some(found) = content[start..].find(term) {
+        let i = start + found;
+        if boundary(content[..i].chars().next_back())
+            && boundary(content[i + term.len()..].chars().next())
+        {
+            return true;
+        }
+        start = i + content[i..].chars().next().unwrap().len_utf8();
+    }
+    false
+}
+pub fn weighted(term: &str, title: &str, description: &str, content: &str) -> u64 {
+    if word_present(term, title) {
+        6
+    } else if word_present(term, description) {
+        3
+    } else if word_present(term, content) {
+        1
+    } else {
+        0
+    }
+}
+pub fn matched(hit: &Value, tokens: &[String]) -> Result<Vec<String>> {
+    let headings: Vec<String> = decode(hit["heading_path"].clone())?;
+    let corpus = format!(
+        "{} {} {} {}",
+        fields(hit, "content")?,
+        fields(hit, "description")?,
+        fields(hit, "skill_name")?,
+        headings.join(" ")
+    )
+    .to_lowercase();
+    Ok(tokens
+        .iter()
+        .filter(|t| word_present(t, &corpus))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect())
+}
+fn rank(hit: &mut Value, tokens: &[String]) -> Result<()> {
+    let terms = matched(hit, tokens)?;
+    let headings: Vec<String> = decode(hit["heading_path"].clone())?;
+    let title = format!("{} {}", fields(hit, "skill_name")?, headings.join(" ")).to_lowercase();
+    let desc = fields(hit, "description")?.to_lowercase();
+    let content = fields(hit, "content")?.to_lowercase();
+    let score: u64 = terms
+        .iter()
+        .map(|t| weighted(t, &title, &desc, &content))
+        .sum();
+    hit["retrieval_score"] = json!(score);
+    hit["matched_terms"] = json!(terms);
+    Ok(())
+}
+pub fn diversity(hits: &[Value], score_key: &str, owner_key: &str) -> Result<Vec<usize>> {
+    if hits.is_empty() {
+        return Ok(vec![]);
+    }
+    let scores: Vec<_> = hits
+        .iter()
+        .map(|h| {
+            h[score_key]
+                .as_f64()
+                .filter(|s| s.is_finite())
+                .ok_or("invalid_retrieval_score".to_owned())
+        })
+        .collect::<Result<_>>()?;
+    let best = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mut lookup = BTreeMap::new();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (i, h) in hits.iter().enumerate() {
+        if scores[i] < 5f64.max(best * 0.68) {
+            continue;
+        }
+        let owner = fields(h, owner_key)?;
+        let index = *lookup.entry(owner).or_insert_with(|| {
+            groups.push(vec![]);
+            groups.len() - 1
+        });
+        groups[index].push(i);
+    }
+    let mut out = Vec::new();
+    for depth in 0..groups.iter().map(Vec::len).max().unwrap_or(0) {
+        let mut layer: Vec<_> = groups
+            .iter()
+            .filter_map(|g| g.get(depth).copied())
+            .collect();
+        layer.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]));
+        out.extend(layer);
+    }
+    Ok(out)
+}
+const COLUMNS:&str="c.chunk_id,c.source_id,c.heading_path_json,c.start_line,c.end_line,c.start_char,c.end_char,c.start_byte,c.end_byte,c.content_sha256,c.content,c.facets_json,s.skill_name,s.source_path,s.source_sha256,s.kind,s.description";
+fn unpack(row: &Row<'_>) -> Result<Value> {
+    let text = |i| -> Result<String> { sql(row.get(i)) };
+    let number = |i| -> Result<i64> { sql(row.get(i)) };
+    let parse = |i| -> Result<Value> {
+        serde_json::from_str(&text(i)?).map_err(|_| "invalid_index_json".into())
+    };
+    let rank: f64 = sql(row.get(17))?;
+    require(rank.is_finite(), "invalid_index_rank")?;
+    Ok(
+        json!({"chunk_id":text(0)?,"source_id":number(1)?,"heading_path":parse(2)?,"start_line":number(3)?,
+        "end_line":number(4)?,"start_char":number(5)?,"end_char":number(6)?,"start_byte":number(7)?,"end_byte":number(8)?,
+        "content_sha256":text(9)?,"content":text(10)?,"facets":parse(11)?,"skill_name":text(12)?,
+        "source_path":text(13)?,"source_sha256":text(14)?,"kind":text(15)?,"description":text(16)?,"fts_rank":rank}),
+    )
+}
+fn unique(xs: &[String]) -> Vec<&str> {
+    let mut seen = BTreeSet::new();
+    xs.iter()
+        .map(String::as_str)
+        .filter(|x| seen.insert(*x))
+        .collect()
+}
+fn placeholders(n: usize) -> String {
+    vec!["?"; n].join(",")
+}
+fn candidates(
+    conn: &Connection,
+    tokens: &[String],
+    owners: &[String],
+    dimensions: &[String],
+) -> Result<Vec<Value>> {
+    let owners = unique(owners);
+    let dims = unique(dimensions);
+    require(
+        owners.len() <= 2000 && dims.len() <= 48,
+        "evidence_rag_fts_budget_invalid",
+    )?;
+    require(
+        owners.iter().chain(&dims).all(|s| !s.is_empty()),
+        "evidence_rag_fts_filter_invalid",
+    )?;
+    let mut q=format!("SELECT {COLUMNS},bm25(chunk_fts,0,3,2,2,1,1) AS rank FROM chunk_fts JOIN source_chunks c ON c.chunk_id=chunk_fts.chunk_id JOIN source_documents s ON s.id=c.source_id WHERE chunk_fts MATCH ? ");
+    if !dims.is_empty() {
+        q+=&format!("AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ({})) ",placeholders(dims.len()));
+    }
+    if !owners.is_empty() {
+        q += &format!("AND s.skill_name IN ({}) ", placeholders(owners.len()));
+    }
+    q += "ORDER BY rank LIMIT ?";
+    let match_query = tokens
+        .iter()
+        .map(|t| format!("\"{}\"", t.replace('"', "")))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let mut params = vec![rusqlite::types::Value::Text(match_query)];
+    params.extend(
+        dims.into_iter()
+            .chain(owners)
+            .map(|s| rusqlite::types::Value::Text(s.into())),
+    );
+    params.push(rusqlite::types::Value::Integer(256));
+    let mut stmt = sql(conn.prepare(&q))?;
+    let mut rows = sql(stmt.query(params_from_iter(params)))?;
+    let mut out = Vec::new();
+    while let Some(r) = sql(rows.next())? {
+        out.push(unpack(r)?);
+    }
+    Ok(out)
+}
+fn nearest_guard(conn: &Connection, hit: &Value) -> Result<Option<Value>> {
+    let q=format!("SELECT {COLUMNS},0.0 FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.source_id=? AND c.chunk_id<>? AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ('constraint','precondition')) ORDER BY abs(c.start_line-?) LIMIT 1");
+    let mut stmt = sql(conn.prepare(&q))?;
+    let mut rows = sql(stmt.query(rusqlite::params![
+        hit["source_id"].as_i64(),
+        fields(hit, "chunk_id")?,
+        hit["start_line"].as_i64()
+    ]))?;
+    if let Some(row) = sql(rows.next())? {
+        let mut h = unpack(row)?;
+        h["retrieval_score"] = json!(0);
+        h["selection_reason"] = json!("same_source_guard");
+        Ok(Some(h))
+    } else {
+        Ok(None)
+    }
+}
+fn guard_needed(hit: &Value) -> bool {
+    let facets = &hit["facets"];
+    (!facets["procedure"].is_null() || !facets["tool_command"].is_null())
+        && facets["constraint"].is_null()
+        && facets["precondition"].is_null()
+}
+type Cache = BTreeMap<(PathBuf, String), Vec<u8>>;
+fn verify_hit(hit: &Value, roots: &Roots, cache: &mut Cache) -> Result<()> {
+    let path = PathBuf::from(fields(hit, "source_path")?);
+    let digest = fields(hit, "source_sha256")?.to_owned();
+    let key = (path.clone(), digest.clone());
+    if !cache.contains_key(&key) {
+        let raw = source_verified_guarded(&path, &digest, roots)?;
+        cache.insert(key.clone(), raw);
+    }
+    let raw = &cache[&key];
+    let start = hit["start_byte"]
+        .as_u64()
+        .and_then(|v| usize::try_from(v).ok())
+        .ok_or("skill_rag_chunk_source_mismatch")?;
+    let end = hit["end_byte"]
+        .as_u64()
+        .and_then(|v| usize::try_from(v).ok())
+        .ok_or("skill_rag_chunk_source_mismatch")?;
+    let content = raw
+        .get(start..end)
+        .ok_or("skill_rag_chunk_source_mismatch")?;
+    require(
+        content == fields(hit, "content")?.as_bytes()
+            && sha(content) == fields(hit, "content_sha256")?,
+        "skill_rag_chunk_source_mismatch",
+    )
+}
+pub fn verify_chunk(hit: &Value, roots: &[PathBuf]) -> Result<Value> {
+    verify_hit(hit, &Roots::new(roots)?, &mut Cache::new())?;
+    Ok(hit.clone())
+}
+#[derive(Default, Serialize)]
+struct Context {
+    hits: Vec<Value>,
+    used: usize,
+    skipped: usize,
+}
+fn cost(chosen: &[Value]) -> Result<usize> {
+    chosen
+        .iter()
+        .try_fold(0, |a, h| Ok(a + fields(h, "content")?.len() + 250))
+}
+fn assemble(
+    conn: &Connection,
+    ranked: Vec<Value>,
+    budget: usize,
+    roots: &[PathBuf],
+) -> Result<Context> {
+    require(
+        (1..=36_000).contains(&budget),
+        "skill_rag_context_budget_invalid",
+    )?;
+    let mut context = Context::default();
+    let mut seen = BTreeSet::new();
+    let mut cache = Cache::new();
+    let roots = Roots::new(roots)?;
+    for i in diversity(&ranked, "retrieval_score", "skill_name")? {
+        let hit = &ranked[i];
+        let id = fields(hit, "chunk_id")?;
+        if seen.contains(id) {
+            continue;
+        }
+        let mut chosen = Vec::new();
+        if guard_needed(hit) {
+            if let Some(parent) = nearest_guard(conn, hit)? {
+                if !seen.contains(fields(&parent, "chunk_id")?) {
+                    chosen.push(parent);
+                }
+            }
+        }
+        chosen.push(hit.clone());
+        let cost = cost(&chosen)?;
+        if cost > budget - context.used {
+            context.skipped += 1;
+            continue;
+        }
+        for row in &chosen {
+            verify_hit(row, &roots, &mut cache)?;
+            seen.insert(fields(row, "chunk_id")?.to_owned());
+        }
+        context.used += cost;
+        context.hits.extend(chosen);
+    }
+    Ok(context)
+}
+fn default_budget() -> usize {
+    16_000
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Search {
+    pub db: PathBuf,
+    pub question: String,
+    #[serde(default)]
+    pub roots: Vec<PathBuf>,
+    #[serde(default)]
+    pub owners: Vec<String>,
+    #[serde(default)]
+    pub dimensions: Vec<String>,
+    #[serde(default = "default_budget")]
+    pub budget_bytes: usize,
+    #[serde(default)]
+    pub ignored_terms: Vec<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+}
+pub fn search(args: Search) -> Result<Value> {
+    let tokens = terms(&args.question, &args.aliases, &args.ignored_terms)?;
+    if tokens.is_empty() {
+        return Ok(result(&args, Context::default(), 0));
+    }
+    let conn = store::open(&args.db)?;
+    let mut rows = candidates(&conn, &tokens, &args.owners, &args.dimensions)?;
+    for hit in &mut rows {
+        rank(hit, &tokens)?;
+    }
+    rows.sort_by(|a, b| {
+        b["retrieval_score"]
+            .as_u64()
+            .cmp(&a["retrieval_score"].as_u64())
+            .then(a["chunk_id"].as_str().cmp(&b["chunk_id"].as_str()))
+    });
+    let count = rows.len();
+    let state = assemble(&conn, rows, args.budget_bytes, &args.roots)?;
+    Ok(result(&args, state, count))
+}
+fn result(args: &Search, state: Context, count: usize) -> Value {
+    json!({"schema_version":"evidence-rag-search.v1","status":"retrieved_source_verified","query":args.question,
+        "selected_chunk_count":state.hits.len(),"hits":state.hits,"candidate_count":count,"used_bytes":state.used,
+        "budget_bytes":args.budget_bytes,"skipped_for_budget":state.skipped,"model_calls":0})
+}

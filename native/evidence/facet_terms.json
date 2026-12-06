@@ -1,0 +1,90 @@
+[
+  [
+    "function",
+    "기능|동작|implement|feature|capabilit|behavio[u]?r"
+  ],
+  [
+    "intent",
+    "목적|목표|문제|해결|goal|problem|purpose|when to use|use case"
+  ],
+  [
+    "structure",
+    "구조|구성|architecture|module|component|folder|hierarch|diagram"
+  ],
+  [
+    "procedure",
+    "절차|순서|단계|흐름|workflow|procedure|step\\s*\\d|checklist|first,"
+  ],
+  [
+    "example",
+    "사례|예제|예시|example|scenario|sample|for instance|case study"
+  ],
+  [
+    "precondition",
+    "사전|필수조건|전제|prerequisit|before you|requires?|setup"
+  ],
+  [
+    "constraint",
+    "제약|금지|주의|한계|제외|must not|do not|never|limit|constraint"
+  ],
+  [
+    "input_output",
+    "입력|출력|인수|결과물|\\binput\\b|\\boutput\\b|returns?|payload|schema"
+  ],
+  [
+    "dependency",
+    "의존|종속|depends? on|dependency|dependencies|upstream|import "
+  ],
+  [
+    "verification",
+    "검증|테스트|수용|확인|test|assert|verify|validation|acceptance"
+  ],
+  [
+    "failure_recovery",
+    "오류|실패|복구|재시도|exception|failure|retry|rollback|recovery"
+  ],
+  [
+    "security_permission",
+    "보안|권한|비밀|secret|security|permission|credential|auth"
+  ],
+  [
+    "performance",
+    "성능|최적화|지연|메모리|performance|latency|profil|cache|\\bgc\\b"
+  ],
+  [
+    "compatibility",
+    "호환|버전|플랫폼|환경|compatib|platform|version|windows|linux|macos"
+  ],
+  [
+    "data_flow",
+    "데이터|저장|변환|상태|data flow|data model|storage|state|transform"
+  ],
+  [
+    "lifecycle",
+    "생명주기|수명|시작|종료|lifecycle|initialize|dispose|startup|shutdown"
+  ],
+  [
+    "anti_pattern",
+    "안티패턴|피해야|피할것|anti.pattern|pitfalls?|avoid|common mistake"
+  ],
+  [
+    "tool_command",
+    "명령|스크립트|도구|\\bcli\\b|command|terminal|script"
+  ],
+  [
+    "decision_tradeoff",
+    "판단|대안|트레이드오프|선택|trade.off|decision|alternative|option"
+  ],
+  [
+    "integration",
+    "연동|통합|integration|connect|api|webhook|adapter"
+  ],
+  [
+    "observability",
+    "관찰|추적|로깅|모니터링|logging|observab|metrics|trace"
+  ],
+  [
+    "resource_cost",
+    "비용|예산|토큰|리소스|budget|cost|tokens?|quota|memory usage"
+  ]
+]

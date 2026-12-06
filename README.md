@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.5.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v050).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.6.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v060).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.5.0)
+## Public scope (v0.6.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -109,17 +109,18 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-Ballistic's computation runs in Rust (v0.5.0). The standalone skill CLI needs no Python or provider key. Build with the locked Cargo dependencies:
+Ballistic, Evidence RAG and local QA run in native Rust in v0.6.0. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
 cd boiled-agent-flow
 cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
+cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 ```
 
-See [Native Ballistic skill](skills/ballistic/SKILL.md) and [JSON API](native/ballistic/README.md).
+See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
 
-For the existing Python compatibility APIs, QA and Evidence RAG, use Python 3.11+ (SQLite FTS5 for RAG). The Ballistic adapters load the compiled library and never fall back to Python algorithms. Install from the checkout after building:
+For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific callbacks and paired scorecard aggregation remain Python. Install from the checkout after building:
 
 ```sh
 python -m pip install -e .
@@ -214,7 +215,7 @@ The [local CPU fixture](examples/ballistic_workload.py) executes the same determ
 
 
 
-## Bounded optimality and mid-flight correction (v0.5.0)
+## Bounded optimality and mid-flight correction (v0.6.0)
 
 `ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)` augments the heuristic lane schedule with a bounded exact search. The objective is the makespan at the declared upper durations, with homogeneous non-preemptive worker lanes and fixed precedence/conflict edges. The lower bound is the maximum of the critical path and total work divided by capacity (rounded up). A matching bound or exhaustive search certifies optimality for that model; a node-budget cutoff reports the remaining lower/upper objective gap. At most nine tasks are enumerated and the node budget is capped at 50,000. Unknown durations never yield a finite optimality claim.
 
@@ -240,6 +241,7 @@ See the [interleaved CPU fixture](examples/ballistic_ranked_workload.py) and [ac
 
 ```sh
 cargo test --locked --manifest-path native/ballistic/Cargo.toml
+cargo test --release --locked --manifest-path native/evidence/Cargo.toml
 python -B -m unittest discover -s tests -v
 ```
 

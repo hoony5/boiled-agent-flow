@@ -1,0 +1,161 @@
+//! Offline evidence and local QA. No models or arbitrary command execution.
+pub mod common;
+pub mod markdown;
+pub mod qa;
+pub mod reports;
+pub mod retrieval;
+pub mod store;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use common::*;
+use serde_json::{json, Value};
+use std::{
+    ffi::{c_char, CString},
+    path::{Path, PathBuf},
+};
+const MAX_INPUT: usize = 64 * 1024 * 1024;
+fn roots(v: &Value) -> Result<Vec<PathBuf>> {
+    if v.is_null() {
+        Ok(vec![])
+    } else {
+        decode(v.clone())
+    }
+}
+fn strings(v: &Value) -> Result<Vec<String>> {
+    if v.is_null() {
+        Ok(vec![])
+    } else {
+        decode(v.clone())
+    }
+}
+fn optional_str(v: &Value) -> Result<Option<&str>> {
+    if v.is_null() {
+        Ok(None)
+    } else {
+        v.as_str().map(Some).ok_or("invalid_string".into())
+    }
+}
+fn offset(v: &Value) -> Result<usize> {
+    if v.is_null() {
+        Ok(0)
+    } else {
+        v.as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or("invalid_offset".into())
+    }
+}
+pub fn execute(mut request: Value) -> Result<Value> {
+    let op = request
+        .as_object_mut()
+        .ok_or("invalid_request")?
+        .remove("op")
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .ok_or("invalid_operation")?;
+    let v = &request;
+    match op.as_str() {
+        "parse_markdown" => markdown::parse(
+            Path::new(fields(v, "path")?),
+            optional_str(&v["expected_sha"])?,
+            &roots(&v["roots"])?,
+        ),
+        "classify" => Ok(markdown::classify(
+            fields(v, "content")?,
+            offset(&v["start_char"])?,
+        )),
+        "dimensions" => Ok(json!(markdown::dimensions())),
+        "terms" => Ok(json!(retrieval::terms(
+            fields(v, "query")?,
+            &strings(&v["aliases"])?,
+            &strings(&v["stopwords"])?
+        )?)),
+        "word_present" => Ok(json!(retrieval::word_present(
+            fields(v, "term")?,
+            fields(v, "content")?
+        ))),
+        "weighted_term" => Ok(json!(retrieval::weighted(
+            fields(v, "term")?,
+            fields(v, "title")?,
+            fields(v, "description")?,
+            fields(v, "content")?
+        ))),
+        "matched_terms" => Ok(json!(retrieval::matched(
+            &v["hit"],
+            &strings(&v["tokens"])?
+        )?)),
+        "diversity" => Ok(json!(retrieval::diversity(
+            arr(v, "hits")?,
+            fields(v, "score_key")?,
+            fields(v, "owner_key")?
+        )?)),
+        "rag_build" => store::rebuild(
+            Path::new(fields(v, "db")?),
+            decode(v["entries"].clone())?,
+            &roots(&v["roots"])?,
+        ),
+        "rag_search" => retrieval::search(decode(request)?),
+        "rag_verify" => store::verify(Path::new(fields(v, "db")?), &roots(&v["roots"])?),
+        "rag_info" => store::info(Path::new(fields(v, "db")?)),
+        "verify_chunk" => retrieval::verify_chunk(&v["hit"], &roots(&v["roots"])?),
+        "read_verified" => Ok(json!(STANDARD.encode(source_verified(
+            Path::new(fields(v, "path")?),
+            fields(v, "sha256")?,
+            &roots(&v["roots"])?
+        )?))),
+        "qa_declarative" => qa::declarative(decode(request)?),
+        "qa_report" => reports::evaluate(decode(request)?),
+        "qa_ids" => {
+            qa::ids(&strings(&v["required"])?)?;
+            Ok(Value::Null)
+        }
+        "qa_read" => {
+            let max = v["maximum"].as_u64().ok_or("invalid_read_limit")?;
+            require((1..=10_000_000).contains(&max), "invalid_read_limit")?;
+            Ok(json!(
+                STANDARD.encode(qa::file(Path::new(fields(v, "path")?), max)?)
+            ))
+        }
+        "qa_counts" => reports::report_counts(
+            &STANDARD
+                .decode(fields(v, "raw_base64")?)
+                .map_err(|_| "invalid_report_encoding")?,
+            fields(v, "fmt")?,
+        ),
+        _ => Err("invalid_operation".into()),
+    }
+}
+pub fn respond(input: &[u8]) -> Value {
+    let result = std::panic::catch_unwind(|| {
+        require(input.len() <= MAX_INPUT, "request_too_large")?;
+        let value = serde_json::from_slice(input).map_err(|e| format!("invalid_json: {e}"))?;
+        execute(value)
+    });
+    match result {
+        Ok(Ok(value)) => json!({"ok":true,"result":value}),
+        Ok(Err(reason)) => json!({"ok":false,"error":reason}),
+        Err(_) => json!({"ok":false,"error":"internal_native_error"}),
+    }
+}
+#[no_mangle]
+pub extern "C" fn evidence_abi_version() -> u32 {
+    1
+}
+/// # Safety
+/// The input is len readable bytes. Free the returned pointer with evidence_free.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_run(input: *const u8, len: usize) -> *mut c_char {
+    let reply = if input.is_null() || len > MAX_INPUT {
+        json!({"ok":false,"error":"invalid_input_buffer"})
+    } else {
+        respond(unsafe { std::slice::from_raw_parts(input, len) })
+    };
+    CString::new(reply.to_string())
+        .expect("JSON has no literal NUL")
+        .into_raw()
+}
+/// # Safety
+/// ptr is null or an outstanding pointer from evidence_run. Free exactly once.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_free(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        drop(unsafe { CString::from_raw(ptr) });
+    }
+}

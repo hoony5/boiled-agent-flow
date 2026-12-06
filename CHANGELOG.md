@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Native Rust Evidence RAG: Markdown spans, facets, indexing, search and SHA verification over the existing SQLite v1 schema.
+- Native pinned declarative QA and JUnit/TRX report validation; no actual test execution or independent product acceptance.
+- Standalone Evidence RAG and Local QA skills, ABI compatibility, native and differential tests, and measured local retrieval latency.
+
 ## 0.5.0
 
 - Replace the Ballistic calculation core with a Rust library and standalone CLI.

@@ -1,24 +1,17 @@
-"""Parameterized FTS5 retrieval; owner labels are adapter-neutral namespaces."""
+"""Native lexical operations and the read-only SQL adapter for host ranking."""
 from __future__ import annotations
 
 import json
-import re
-
 from .errors import EvidenceRagError
+from ._native import call
+from .facets import dimensions as known_dimensions
 
-TERM = re.compile(r"[a-z][a-z0-9_-]*|[가-힣]{2,}", re.IGNORECASE)
 CANDIDATE_LIMIT = 256
 
 
 def terms(query, *, aliases=(), stopwords=()):
-    if not isinstance(query, str) or not 0 < len(query) <= 3000:
-        raise EvidenceRagError("evidence_rag_query_missing_or_too_large")
-    words = [match.group().lower() for match in TERM.finditer(query)]
-    words.extend(str(term).lower() for term in aliases)
-    ignored = set(stopwords)
-    return list(dict.fromkeys(
-        word for word in words if 2 <= len(word) <= 40 and word not in ignored
-    ))[:32]
+    return call("terms", query=query, aliases=list(map(str, aliases)),
+                stopwords=list(stopwords))
 
 
 def candidates(conn, tokens, *, dimensions=(), owners=(), limit=CANDIDATE_LIMIT):
@@ -29,8 +22,7 @@ def candidates(conn, tokens, *, dimensions=(), owners=(), limit=CANDIDATE_LIMIT)
     _arguments(dims, names, limit)
     match = _matcher(tokens)
     sql = _select_sql() + _facet_filter(dims) + _owner_filter(names)
-    values = (match, *dims, *names, limit)
-    return conn.execute(sql + "ORDER BY rank LIMIT ?", values).fetchall()
+    return conn.execute(sql + "ORDER BY rank LIMIT ?", (match, *dims, *names, limit)).fetchall()
 
 
 def _matcher(tokens):
@@ -72,21 +64,22 @@ def unpack(row):
             "start_line", "end_line", "start_char", "end_char", "description")
     return {**{name: row[name] for name in keys},
             "heading_path": json.loads(row["heading_path_json"]),
-            "facets": json.loads(row["facets_json"]), "fts_rank": row["rank"]}
+            "facets": _ordered_facets(row["facets_json"]), "fts_rank": row["rank"]}
+
+
+def _ordered_facets(raw):
+    value = json.loads(raw)
+    return {**{k: value[k] for k in known_dimensions() if k in value}, **value}
 
 
 def matched_terms(hit, tokens):
-    corpus = " ".join([hit["content"], hit["description"], hit["skill_name"],
-                       *hit["heading_path"]]).lower()
-    return {term for term in tokens if word_present(term, corpus)}
+    return set(call("matched_terms", hit=hit, tokens=list(tokens)))
 
 
 def word_present(term, content):
-    return bool(re.search(r"(?<![a-z0-9])" + re.escape(term) +
-                          r"(?![a-z0-9])", content))
+    return call("word_present", term=term, content=content)
 
 
 def weighted_term(term, title, description, content):
-    return (6 if word_present(term, title) else
-            3 if word_present(term, description) else
-            1 if word_present(term, content) else 0)
+    return call("weighted_term", term=term, title=title, description=description,
+                content=content)

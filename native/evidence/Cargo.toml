@@ -1,0 +1,33 @@
+[package]
+name = "boiled-evidence"
+version = "0.6.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+description = "Offline evidence retrieval and pinned local QA"
+
+[lib]
+name = "boiled_evidence_core"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "boiled-evidence"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
+sha2 = "=0.10.9"
+regex = "=1.13.2"
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+tempfile = "=3.27.0"
+xml-rs = "=0.8.29"
+base64 = "=0.22.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

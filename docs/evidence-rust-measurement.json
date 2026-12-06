@@ -1,0 +1,22 @@
+{
+  "corpus_files": 40,
+  "search_per_sample": 10,
+  "old_ms": [
+    57.91247,
+    56.74406,
+    54.15218,
+    57.63386,
+    59.25096
+  ],
+  "rust_ms": [
+    41.10994,
+    40.52067,
+    38.5178,
+    34.87664,
+    38.51803
+  ],
+  "median_ratio": 1.4962826499693778,
+  "markdown_matches": 40,
+  "search_matches": 81,
+  "qa_matches": 13
+}
