@@ -1,0 +1,31 @@
+{
+  "cost_cases": 1600,
+  "response_cases": 196,
+  "advisory_cases": 144,
+  "attempt_cases": 430,
+  "failure_cases": 36,
+  "large_artifact_bytes": 68157440,
+  "duplicate_argument_rejected": true,
+  "cost_old_ms_per_call": [
+    0.015571,
+    0.01504975,
+    0.01225525,
+    0.00957225,
+    0.00932225,
+    0.01130525,
+    0.014292
+  ],
+  "cost_native_ms_per_call": [
+    0.05744275,
+    0.0419175,
+    0.035876,
+    0.0419965,
+    0.04124025,
+    0.03476025,
+    0.06680875
+  ],
+  "old_median_ms": 0.01225525,
+  "native_median_ms": 0.0419175,
+  "ratio": 0.29236595693922585,
+  "model_calls": 0
+}

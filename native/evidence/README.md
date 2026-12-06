@@ -113,6 +113,31 @@ A segment fold reads at most 5,000,000 bytes of owned LF-delimited journal data 
 
 Provider settings validate supported provider, positive optional resource ceilings and live/cost acknowledgement. Session policy checks a frozen provider/limit revision and a unique claim. Reserved calls require a single matching pinned reservation and no prior attempt for that claim/generation. The caller must supply its own authenticated policy and journal evidence; no live request, key, model execution, automatic retry, or tariff table is included. Cache usage reports weighted token and row hits; unknown or inconsistent observations never become zero-valued evidence, and invoice_verified is always false.
 
+## Provider response, cost and attempt contracts (v0.12.0)
+
+| Operation | Request fields besides op |
+|---|---|
+| provider_model_matches | actual, expected |
+| provider_response_completed | status, actual, expected |
+| provider_single_call | status, model, expected_model, tool, calls: [{name,call_id}], optional requested_effort, actual_effort |
+| provider_artifact_scope | stage, path, keys, typed, args_object, content_object, content_string, content_nonempty |
+| provider_advisory_text | response (status, model, output), model, output_limit (bytes) |
+| provider_failure_log | path (owned UTF-8 JSONL log, up to 1,000,000 bytes) |
+| provider_failure_code | rows |
+| provider_cost_summary | usage, tariff (five decimal strings or null), ttl, elapsed_ms |
+| provider_stage_ready | row_status, queue, ticket |
+| provider_stage_allowed | stage, allowed, relay_exit |
+| provider_attempt_fresh | prior, current (id and workspace) |
+| provider_attempt_pending | attempts, generation |
+| provider_attempt_totals | groups (arrays of attempt status records) |
+| provider_call_cap / provider_parallel_cap | count, maximum (positive integer or null) |
+
+A response model matches the approved exact model or its hyphen-suffixed version, and a completed single-call result must contain one approved tool and a nonempty string call ID. The scope operation consumes facts derived from strictly parsed actual arguments, requires the exact path/content keys and approved path, and checks content type/nonemptiness. It does not parse or write the artifact by itself. The host must derive these facts from actual content, not untrusted declarations. Single-call content is retained by the host so the JSON ABI byte limit is not an implicit model output ceiling. Batch extraction has its existing explicit byte budget and accepts only advisory output_text messages and ignorable reasoning records, never function calls.
+
+Cost rates are ordered ordinary input, cached read, 30-minute cache write, 12-hour cache write, output, in USD per million tokens. Rates are nonnegative decimal strings with at most nine digits on each side of the decimal point. Internally rates are integer billionths, and estimated amounts are rounded once to eight decimal places, ties to even. Usage is accepted only for valid integer observations within the legacy 100,000,000-token-per-field evidence domain; unknown/inconsistent amounts remain null. The caller owns tariff provenance; no live price table or invoice verification is embedded.
+
+Attempt operations check only host-supplied verified state; null resource ceilings remain unbounded. The host owns nonce generation, reservation, actual process/network execution, secure files, independent review and acceptance. No private model catalog or authorization policy is included. The native failure classifier reports fixed codes, not provider error text. Actual SSE framing, HTTP requests and credential handling remain host-owned.
+
 ## Compatibility and boundaries
 
 - The v1 SQLite schema, source offsets, chunk IDs, source hashes and evidence semantics are retained. The native index can read the existing v1 index, and the previous reader can read the native index, within the verified migration cases.

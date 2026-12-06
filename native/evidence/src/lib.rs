@@ -11,7 +11,10 @@ pub mod owned_io;
 pub mod paired;
 pub mod paired_fixture;
 pub mod progress;
+pub mod provider_attempt;
+pub mod provider_cost;
 pub mod provider_policy;
+pub mod provider_response;
 pub mod qa;
 pub mod reports;
 pub mod retrieval;
@@ -66,6 +69,72 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "provider_model_matches" => Ok(json!(provider_response::matching_model(
+            &v["actual"],
+            fields(v, "expected")?
+        ))),
+        "provider_response_completed" => {
+            provider_response::completed(&v["status"], &v["actual"], fields(v, "expected")?)?;
+            Ok(Value::Null)
+        }
+        "provider_single_call" => provider_response::single_call(v),
+        "provider_artifact_scope" => {
+            provider_response::artifact_scope(v)?;
+            Ok(Value::Null)
+        }
+        "provider_advisory_text" => provider_response::advisory_text(
+            &v["response"],
+            fields(v, "model")?,
+            v["output_limit"]
+                .as_u64()
+                .ok_or("queue_batch_result_text_limit")?,
+        ),
+        "provider_failure_log" => Ok(provider_response::failure_log(Path::new(fields(
+            v, "path",
+        )?))),
+        "provider_failure_code" => Ok(provider_response::failure_code(arr(v, "rows")?)),
+        "provider_cost_summary" => provider_cost::summarize(
+            &v["usage"],
+            &v["tariff"],
+            fields(v, "ttl")?,
+            &v["elapsed_ms"],
+        ),
+        "provider_stage_ready" => {
+            provider_attempt::stage_ready(&v["row_status"], &v["queue"], &v["ticket"])?;
+            Ok(Value::Null)
+        }
+        "provider_stage_allowed" => {
+            provider_attempt::stage(&v["stage"], &strings(&v["allowed"])?, &v["relay_exit"])
+        }
+        "provider_attempt_fresh" => {
+            provider_attempt::fresh(&v["prior"], &v["current"])?;
+            Ok(Value::Null)
+        }
+        "provider_attempt_pending" => Ok(json!(provider_attempt::pending(
+            &v["attempts"],
+            &v["generation"]
+        )?)),
+        "provider_attempt_totals" => provider_attempt::totals(&v["groups"]),
+        "provider_call_cap" => {
+            provider_attempt::cap(
+                v["count"]
+                    .as_u64()
+                    .ok_or("queue_provider_attempts_invalid")?,
+                &v["maximum"],
+                "queue_provider_model_call_budget_exhausted",
+            )?;
+            Ok(Value::Null)
+        }
+        "provider_parallel_cap" => {
+            provider_attempt::cap(
+                v["count"]
+                    .as_u64()
+                    .ok_or("queue_provider_attempts_invalid")?,
+                &v["maximum"],
+                "queue_provider_parallel_budget_exhausted",
+            )?;
+            Ok(Value::Null)
+        }
         "provider_settings_validate" => {
             provider_policy::settings(
                 &v["config"],

@@ -3,7 +3,7 @@
 use crate::{common::*, fencing};
 use serde_json::{json, Value};
 
-fn positive(v: &Value) -> bool {
+pub(crate) fn positive(v: &Value) -> bool {
     if let Value::Number(n) = v {
         let text = n.to_string();
         !text.starts_with('-') && !text.contains(['.', 'e', 'E']) && text != "0"
@@ -17,7 +17,7 @@ fn optional_positive(v: &Value) -> bool {
 fn allowed(v: &Value, providers: &[String]) -> bool {
     v.as_str().is_some_and(|p| providers.iter().any(|x| x == p))
 }
-fn truthy(v: &Value) -> bool {
+pub(crate) fn truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
         Value::Bool(v) => *v,

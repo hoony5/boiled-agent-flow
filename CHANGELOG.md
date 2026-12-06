@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- Native provider result, exact artifact scope, Batch advisory and bounded failure checks.
+- Fixed-point cost estimates over caller-supplied decimal tariffs; preserve unknown usage and invoice boundary.
+- Native attempt readiness, identity, pending review and optional call/parallel limit guards.
+- Avoid copying large single-call artifact content over the ABI; strict argument rejection, differential and host regression tests. No new crates or provider calls.
+
 ## 0.11.0
 
 - Strict bounded JSON, Python-compatible canonical bytes for validated finite numbers, and direct segment verification/folding.
