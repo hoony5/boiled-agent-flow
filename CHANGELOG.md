@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Replace the Ballistic calculation core with a Rust library and standalone CLI.
+- Preserve Python host APIs via ctypes, without a calculation fallback.
+- Native and existing regression tests, differential output comparison, and measured scheduling latency.
+
 ## 0.4.0
 
 - Bounded exact upper-duration lane search with objective bounds and proof status.
