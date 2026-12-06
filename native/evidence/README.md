@@ -1,4 +1,4 @@
-# Native Evidence RAG and QA
+# Native Evidence RAG, QA and Paired Evaluation
 
 Build from the repository root (Rust 1.89 or newer):
 
@@ -26,6 +26,10 @@ All paths below are illustrative; substitute approved local paths. Supply an exp
 | `qa_declarative` | `workspace`, `rubric_file`, `rubric_sha`, `case_id`, `required` (exact IDs) |
 | `qa_report` | `report_file`, `report_sha`, `case_id`, `required`, `fmt` (`junit` or `trx`) |
 | `qa_counts` | `raw_base64`, `fmt` |
+| `paired_compare` | `suite_file`, `suite_sha256` (pinned manifest v1/v2) |
+| `paired_fixture` | `out` (new directory; synthetic data only) |
+| `artifact_receipt` | `run`, `relative` (under run/artifacts) |
+| `artifact_read` | Same inputs; returns receipt and exact bytes in raw_base64 |
 
 For example:
 
@@ -38,8 +42,10 @@ The declarative rubric is `benchmark-declarative-qa.v1`, with a `cases` map keye
 ## Compatibility and boundaries
 
 - The v1 SQLite schema, source offsets, chunk IDs, source hashes and evidence semantics are retained. The native index can read the existing v1 index, and the previous reader can read the native index, within the verified migration cases.
-- Python compatibility APIs use ABI v1 through `ctypes`, loading a locally built library or an explicitly configured absolute `BOILED_EVIDENCE_LIBRARY` path. Missing or incompatible binaries fail rather than selecting the old computation. Legacy host-specific SQL/callbacks, orchestration and paired scorecard aggregation still use Python.
+- Python compatibility APIs use ABI v1 through `ctypes`, loading a locally built library or an explicitly configured absolute `BOILED_EVIDENCE_LIBRARY` path. Missing or incompatible binaries fail rather than selecting the old computation. Legacy host-specific SQL/callbacks and orchestration still use Python.
 - Retrieval checks original source SHA and literal byte spans. A query reuses verified source bytes only within that query. Root and link checks are cooperative local file safeguards, not an adversarial OS sandbox or proof of independent acceptance.
 - Do not load an untrusted native library, index or rubric; apply host path authorization and data retention. Dependency sources retain their respective licenses; `Cargo.lock` pins the build. Windows x64 has been exercised; other platforms are not yet verified.
 
-See [migration measurements](../../docs/evidence-rust-migration.md).
+Use paired_compare with a trusted manifest pin. The paired fixture is synthetic; complete pairs, unknown usage and report/output disagreements retain their existing meaning. The compatibility helper compare_frozen requires a matching pinned suite.json; use compare for arbitrary manifest filenames. Index rebuilding refuses unrelated files and uses no-clobber publication for new destinations.
+
+See [Evidence migration](../../docs/evidence-rust-migration.md) and [paired migration](../../docs/paired-rust-migration.md).

@@ -33,7 +33,7 @@ pub fn file(path: &Path, max: u64) -> Result<Vec<u8>> {
         path,
         max,
         1,
-        true,
+        Some("qa_local_file_size_or_hardlink"),
         "qa_unsafe_local_file",
         "qa_local_file_size_or_hardlink",
     )

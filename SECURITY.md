@@ -10,3 +10,6 @@ This release is a local, offline library. It does not launch agents or external 
 - Derived SQLite FTS data contains searchable document text. Treat the index as sensitive as the source and apply the host's retention and deletion rules.
 
 - The native evidence CLI and ABI inherit the caller process permissions. Explicit approved source roots, a separate derived index destination, trusted source/report hashes, and authorized input paths remain mandatory host responsibilities. Native path and file-identity checks are cooperative safeguards, not a sandbox. Never load untrusted libraries, indexes or rubrics. Verified source bytes are cached only within each retrieval query.
+
+- Evidence index rebuild only replaces an existing recognized v1 index; a new destination is published without clobbering an existing file. A corrupt or unrelated destination requires explicit operator recovery at a different path. The caller must still serialize concurrent rebuilds and enforce path authorization.
+- Paired comparison consumes a SHA-pinned suite, not live execution. Synthetic fixture creation requires a new directory. Artifact receipts reject hardlinks, links, path traversal and oversized files; these are cooperative local safeguards, not an adversarial sandbox.

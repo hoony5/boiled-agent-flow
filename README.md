@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.6.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v060).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.7.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v070).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.6.0)
+## Public scope (v0.7.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -109,7 +109,7 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-Ballistic, Evidence RAG and local QA run in native Rust in v0.6.0. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+Ballistic, Evidence RAG, local QA, paired evaluation and artifact verification run in native Rust in v0.7.0. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -118,15 +118,17 @@ cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 ```
 
-See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
+See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), [Paired evaluation](skills/paired-evaluation/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
 
-For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific callbacks and paired scorecard aggregation remain Python. Install from the checkout after building:
+For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks and orchestration remain Python. Install from the checkout after building:
 
 ```sh
 python -m pip install -e .
 ```
 
 ### Reproducible comparison fixture
+
+The native CLI can evaluate a pinned v1/v2 suite or generate the synthetic fixture without Python. See [native operations](native/evidence/README.md) and [paired migration measurements](docs/paired-rust-migration.md). The compatibility commands below also call Rust.
 
 ```sh
 agent-flow-fixture --out local-output
@@ -215,7 +217,7 @@ The [local CPU fixture](examples/ballistic_workload.py) executes the same determ
 
 
 
-## Bounded optimality and mid-flight correction (v0.6.0)
+## Bounded optimality and mid-flight correction (v0.7.0)
 
 `ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)` augments the heuristic lane schedule with a bounded exact search. The objective is the makespan at the declared upper durations, with homogeneous non-preemptive worker lanes and fixed precedence/conflict edges. The lower bound is the maximum of the critical path and total work divided by capacity (rounded up). A matching bound or exhaustive search certifies optimality for that model; a node-budget cutoff reports the remaining lower/upper objective gap. At most nine tasks are enumerated and the node budget is capped at 50,000. Unknown durations never yield a finite optimality claim.
 

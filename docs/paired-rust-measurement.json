@@ -1,0 +1,25 @@
+{
+  "baseline_commit": "2c442abb862619450753e2dd033f2836d09dd647",
+  "fixture_files_equal": 21,
+  "v1_cases_equal": 40,
+  "v2_cases_equal": 16,
+  "artifact_cases_equal": 4,
+  "old_ms": [
+    65.85882,
+    93.00064,
+    73.67794,
+    68.1987,
+    68.45706
+  ],
+  "rust_ms": [
+    45.91342,
+    37.61668,
+    33.22494,
+    36.88048,
+    33.64212
+  ],
+  "median_ratio": 1.85618679583346,
+  "samples": 5,
+  "calls_per_sample": 5,
+  "model_calls": 0
+}

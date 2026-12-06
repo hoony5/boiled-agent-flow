@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Native pinned paired scorecard v1/v2, deterministic synthetic fixture creation, artifact receipts and exact-byte reads.
+- Preserve paired-only usage, unknown metrics, provenance and local QA disagreement semantics.
+- Refuse RAG replacement of non-index files; no-clobber publication when the destination did not exist.
+- Differential and native regression tests; no additional runtime crates.
+
 ## 0.6.0
 
 - Native Rust Evidence RAG: Markdown spans, facets, indexing, search and SHA verification over the existing SQLite v1 schema.

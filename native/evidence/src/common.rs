@@ -121,7 +121,7 @@ pub fn bounded(
     path: &Path,
     max: u64,
     min: u64,
-    single_link: bool,
+    single_link_error: Option<&str>,
     unsafe_reason: &str,
     size_reason: &str,
 ) -> Result<Vec<u8>> {
@@ -130,12 +130,12 @@ pub fn bounded(
     let before = io(f.metadata())?;
     let id = identity(&f)?;
     require(
-        before.is_file()
-            && before.len() >= min
-            && before.len() <= max
-            && (!single_link || id.links == 1),
+        before.is_file() && before.len() >= min && before.len() <= max,
         size_reason,
     )?;
+    if let Some(reason) = single_link_error {
+        require(id.links == 1, reason)?;
+    }
     let mut raw = Vec::with_capacity(before.len() as usize);
     io((&mut f).take(max + 1).read_to_end(&mut raw))?;
     let after = io(f.metadata())?;
@@ -175,7 +175,7 @@ fn read_source(
 ) -> Result<(PathBuf, Vec<u8>)> {
     let canonical = absolute(path).map_err(|_| unsafe_reason.to_owned())?;
     roots.admit(&canonical)?;
-    let raw = bounded(path, 96_000, 0, false, unsafe_reason, unsafe_reason)?;
+    let raw = bounded(path, 96_000, 0, None, unsafe_reason, unsafe_reason)?;
     require(pin.is_none_or(|p| p.is_empty() || sha(&raw) == p), drift)?;
     Ok((canonical, raw))
 }

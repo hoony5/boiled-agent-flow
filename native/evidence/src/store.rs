@@ -54,6 +54,10 @@ fn target(path: &Path) -> Result<PathBuf> {
 pub fn rebuild(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Value> {
     require(entries.len() <= 50_000, "evidence_rag_source_count_limit")?;
     let dest = target(db)?;
+    let replacing = dest.exists();
+    if replacing {
+        require(open(&dest).is_ok(), "skill_rag_refuse_overwrite_non_index")?;
+    }
     let candidate = io(tempfile::Builder::new()
         .prefix(".evidence-build-")
         .tempfile_in(dest.parent().unwrap()))?
@@ -64,7 +68,14 @@ pub fn rebuild(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Valu
     check(&conn)?;
     sql(conn.close().map_err(|(_, e)| e))?;
     require(!linked(&dest)?, "skill_rag_database_path_unsafe")?;
-    candidate.persist(&dest).map_err(|e| e.to_string())?;
+    if replacing {
+        require(open(&dest).is_ok(), "skill_rag_refuse_overwrite_non_index")?;
+        candidate.persist(&dest).map_err(|e| e.to_string())?;
+    } else {
+        candidate
+            .persist_noclobber(&dest)
+            .map_err(|e| e.to_string())?;
+    }
     let mut result = json!(stats);
     result["status"] = json!("rebuilt");
     result["database"] = json!(display(&dest)?);

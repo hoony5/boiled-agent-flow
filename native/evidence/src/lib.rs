@@ -1,6 +1,9 @@
 //! Offline evidence and local QA. No models or arbitrary command execution.
+pub mod artifact;
 pub mod common;
 pub mod markdown;
+pub mod paired;
+pub mod paired_fixture;
 pub mod qa;
 pub mod reports;
 pub mod retrieval;
@@ -102,6 +105,20 @@ pub fn execute(mut request: Value) -> Result<Value> {
         )?))),
         "qa_declarative" => qa::declarative(decode(request)?),
         "qa_report" => reports::evaluate(decode(request)?),
+        "paired_compare" => paired::compare(
+            Path::new(fields(v, "suite_file")?),
+            fields(v, "suite_sha256")?,
+        ),
+        "paired_fixture_create" => Ok(json!(display(&paired_fixture::create(Path::new(
+            fields(v, "out")?
+        ))?)?)),
+        "paired_fixture" => paired_fixture::run(Path::new(fields(v, "out")?)),
+        "artifact_receipt" => {
+            artifact::read(Path::new(fields(v, "run")?), fields(v, "relative")?, false)
+        }
+        "artifact_read" => {
+            artifact::read(Path::new(fields(v, "run")?), fields(v, "relative")?, true)
+        }
         "qa_ids" => {
             qa::ids(&strings(&v["required"])?)?;
             Ok(Value::Null)
