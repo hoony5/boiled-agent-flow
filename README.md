@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.3.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v030).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.4.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v040).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.3.0)
+## Public scope (v0.4.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -203,6 +203,28 @@ print(result["scaled"]["selected"]["window_ms"])
 `ballistic_calibration.fit(training, holdout, cohort=...)` widens declared intervals only by residuals observed in the training set. It rejects conflicting duplicate samples, mixed cohorts, and reused Run/source identities across partitions. At least two distinct training Run IDs and one held-out sample are required. Held-out coverage, out-of-range error, and correction are reported separately; neither statistical independence nor confidence is inferred. Use comparable workloads, environment, timing basis and provider policy. The host validates source evidence; no automatic plan change occurs.
 
 The [local CPU fixture](examples/ballistic_workload.py) executes the same deterministic work under one and four worker lanes with an output oracle independent of the schedule. It uses a pilot, three training trials, and three holdout trials per arm. See [measured fixture results](docs/ballistic-workload-measurement.md). It is not a live LLM benchmark.
+
+
+
+## Bounded optimality and mid-flight correction (v0.4.0)
+
+`ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)` augments the heuristic lane schedule with a bounded exact search. The objective is the makespan at the declared upper durations, with homogeneous non-preemptive worker lanes and fixed precedence/conflict edges. The lower bound is the maximum of the critical path and total work divided by capacity (rounded up). A matching bound or exhaustive search certifies optimality for that model; a node-budget cutoff reports the remaining lower/upper objective gap. At most nine tasks are enumerated and the node budget is capped at 50,000. Unknown durations never yield a finite optimality claim.
+
+```python
+from agent_flow_core.ballistic_capacity import optimize
+from agent_flow_core.ballistic_remaining import remaining
+plan = optimize(tasks, 2)
+print(plan["optimization"])
+# With the verified observations replay from the trajectory example:
+current = remaining(tasks, replay, 2)
+print(current["status"], current["selected"])
+```
+
+`remaining` removes host-verified completed tasks, reserves a distinct lane for every recorded running task, and recomputes the pending windows from the same observed projection. An assumed capacity below the running count, unresolved paused/blocked/submitted/rework status, or an active task conflicting with the frozen graph blocks a finite-lane recommendation. This is read-only planning, not a process probe or live reassignment. The host supplies accurate occupancy and any additional resource constraints.
+
+`ballistic_calibration.fit_ranked(..., target_per_mille=900)` uses one maximum residual per distinct training Run ID and order statistic ceil((n+1)*target/1000). A 900 target needs at least nine distinct training IDs; if the rank is unsupported or there is no holdout, no finite correction is returned. It reports held-out coverage, outside error, and total interval width. Exchangeability and future coverage are not established by this code.
+
+See the [interleaved CPU fixture](examples/ballistic_ranked_workload.py) and [actual measurement](docs/ballistic-ranked-measurement.md) for 12 training and eight held-out trials per arm. This is not a live-model comparison.
 
 
 

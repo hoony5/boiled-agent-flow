@@ -40,12 +40,19 @@ def _validate(s):
 
 def _unique(samples, cohort):
     rows = {}
+    sources = {}
     for s in samples:
         tr._require(isinstance(s, Sample) and s.cohort == cohort, "calibration_cohort_mismatch")
+        _source_identity(s, sources)
         key = (s.run_id, s.task_id)
         tr._require(key not in rows or rows[key] == s, "calibration_duplicate_conflict")
         rows[key] = s
     return [rows[k] for k in sorted(rows)]
+
+
+def _source_identity(sample, sources):
+    previous = sources.setdefault(sample.source_sha256, sample.run_id)
+    tr._require(previous == sample.run_id, "calibration_source_identity_conflict")
 
 
 def _runs(rows):
@@ -104,6 +111,72 @@ def fit(training, holdout, *, cohort: str):
     train, test = _partition(training, holdout, cohort)
     result = _report(train, test, cohort)
     result.update(statistical_confidence=None, automatic_plan_revision=False,
+                  training_sha256=tr.digest([s.json() for s in train]),
+                  holdout_sha256=tr.digest([s.json() for s in test]))
+    return result
+
+
+def _run_scores(rows):
+    scores = {}
+    for s in rows:
+        residual = max(0, s.declared.lower-s.observed_ms, s.observed_ms-s.declared.upper)
+        scores[s.run_id] = max(scores.get(s.run_id, 0), residual)
+    return sorted(scores.values())
+
+
+def _ranked(train, test, target):
+    scores = _run_scores(train)
+    rank = ((len(scores)+1)*target + 999)//1000
+    enough = rank <= len(scores) and bool(test)
+    expansion = scores[rank-1] if enough else None
+    correction = None if expansion is None else {
+        "lower_expansion_ms": expansion, "upper_expansion_ms": expansion}
+    return rank, correction
+
+
+def _sharpness(rows, correction):
+    return sum(adjusted(s.declared, correction).upper -
+               adjusted(s.declared, correction).lower for s in rows)
+
+
+def _ranked_report(train, test, target, cohort):
+    rank, correction = _ranked(train, test, target)
+    result = _ranked_meta(rank, correction, target, cohort)
+    result.update(training=_coverage(train), holdout_baseline=_coverage(test),
+                  holdout_adjusted=_coverage(test, correction) if correction is not None else None)
+    return _widths(result, test, correction)
+
+
+def _ranked_meta(rank, correction, target, cohort):
+    return {"schema_version": "ballistic-ranked-calibration.v1", "cohort": cohort,
+            "status": "DESCRIPTIVE_RANK_HOLDOUT" if correction is not None else "INSUFFICIENT_RANK_EVIDENCE",
+            "correction": correction, "target_per_mille": target, "rank": rank}
+
+
+def _widths(result, test, correction):
+    result["holdout_total_width_ms"] = {"baseline": _sharpness(test, None),
+        "adjusted": None if correction is None else _sharpness(test, correction)}
+    result["holdout_run_coverage"] = {"baseline": _run_coverage(test, 0),
+        "adjusted": None if correction is None else _run_coverage(test, correction["upper_expansion_ms"])}
+    return result
+
+
+def _run_coverage(rows, expansion):
+    scores = _run_scores(rows)
+    return {"count": len(scores), "covered": sum(score <= expansion for score in scores)}
+
+
+def fit_ranked(training, holdout, *, cohort: str, target_per_mille=900):
+    """Finite-sample rank adjustment; exchangeability is NOT established here."""
+    tr._require(type(target_per_mille) is int and 0 < target_per_mille < 1000,
+                "invalid_calibration_target")
+    train, test = _partition(training, holdout, cohort)
+    return _ranked_seal(_ranked_report(train, test, target_per_mille, cohort), train, test)
+
+
+def _ranked_seal(result, train, test):
+    result.update(statistical_confidence=None, exchangeability_verified=False,
+                  automatic_plan_revision=False,
                   training_sha256=tr.digest([s.json() for s in train]),
                   holdout_sha256=tr.digest([s.json() for s in test]))
     return result

@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.3.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v030)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.4.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v040)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.3.0)
+## 공개 범위 (v0.4.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -201,6 +201,27 @@ print(result["scaled"]["selected"]["window_ms"])
 `ballistic_calibration.fit(training, holdout, cohort=...)`는 학습 표본의 실제 편차만으로 선언 시간 구간을 확장한다. 중복 충돌·코호트 불일치·학습과 검증 간 Run/근거 재사용을 거부한다. 서로 다른 학습 Run ID 2개 이상 및 검증 표본이 필요하다. 보정값·별도 검증 표본의 구간 적중과 오차를 보고하며 통계적 독립성이나 신뢰수준을 추정하지 않는다. 호스트는 업무·환경·시간 측정 기준·공급자 정책의 비교 가능성과 근거를 검증해야 하며 계획을 자동 변경하지 않는다.
 
 [로컬 CPU 실측 예제](examples/ballistic_workload.py)는 동일한 작업을 1개와 4개 레인으로 실제 수행하고 스케줄과 독립적인 산출물 오라클로 검사한다. 비교군별 파일럿 1회·학습 3회·홀드아웃 3회. [실측 결과](docs/ballistic-workload-measurement.md)를 참고한다. 실모델 비교는 아니다.
+
+
+
+## 제한된 최적성 검증과 실행 중 궤적 보정 (v0.4.0)
+
+`ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)`는 휴리스틱 레인 계획에 제한된 완전탐색을 추가한다. 목적함수는 동일한 비선점형 작업자 레인, 고정 선행·충돌 직렬화 간선, 선언 소요 시간 상한을 가정한 완료 시간이다. 하한은 임계 경로와 전체 작업량/용량(올림)의 최댓값이다. 하한 일치 또는 탐색 완전 종료 시 해당 모델의 최적성을 확인한다. 탐색 예산 소진 시 하한·상한의 차이를 보고한다. 최대 9개 작업, 최대 50,000 탐색 노드로 제한한다. 미확인 시간에는 유한 최적성을 주장하지 않는다.
+
+```python
+from agent_flow_core.ballistic_capacity import optimize
+from agent_flow_core.ballistic_remaining import remaining
+plan = optimize(tasks, 2)
+print(plan["optimization"])
+current = remaining(tasks, replay, 2)
+print(current["status"], current["selected"])
+```
+
+`remaining`은 호스트 검증 완료 작업을 제외하고, 실행 중으로 기록된 작업마다 레인을 예약한 뒤 관측된 잔여 시간을 다시 계산한다. 가정 용량보다 많은 실행 기록, 일시정지·보류·제출·재작업 점유 미확인, 고정 그래프와 실행 상태의 충돌은 계획을 보류한다. 읽기 전용 계획이며 실제 프로세스 조회나 재할당이 아니다. 실제 점유와 추가 자원 제약은 호스트 책임이다.
+
+`ballistic_calibration.fit_ranked(..., target_per_mille=900)`는 학습 Run별 최대 잔차와 순위 ceil((n+1)*target/1000)을 사용한다. 900 목표에는 서로 다른 학습 Run ID 최소 9개가 필요하며, 순위를 지원할 표본이 부족하거나 검증 표본이 없으면 유한 보정값을 반환하지 않는다. 검증 표본 적중·범위 밖 오차·구간 폭을 함께 보고한다. 교환가능성과 미래 적중률은 검증되지 않았다.
+
+[교차 실행 CPU 예제](examples/ballistic_ranked_workload.py)와 [실측 결과](docs/ballistic-ranked-measurement.md)에서 비교군별 학습 12회와 홀드아웃 8회를 확인할 수 있다. 실모델 성능 비교는 아니다.
 
 
 

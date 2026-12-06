@@ -9,8 +9,10 @@ import heapq
 
 if __package__:
     from . import ballistic_trajectory as tr
+    from .ballistic_search import improve
 else:
     import ballistic_trajectory as tr
+    from ballistic_search import improve
 
 
 def _reference_duration(task):
@@ -145,10 +147,64 @@ def _sealed(tasks, edges, result):
     return result
 
 
-def compare(tasks, max_workers, *, serialization_edges=()):
+def compare(tasks, max_workers, *, serialization_edges=(), node_budget=None):
     edges = tuple(serialization_edges)
-    serial = schedule(tasks, 1, serialization_edges=edges)
-    scaled = schedule(tasks, max_workers, serialization_edges=edges)
+    options = {"serialization_edges": edges}
+    planner = schedule if node_budget is None else optimize
+    if node_budget is not None:
+        options["node_budget"] = node_budget
+    serial = planner(tasks, 1, **options)
+    scaled = planner(tasks, max_workers, **options)
+    return _comparison(serial, scaled)
+
+
+def _comparison(serial, scaled):
     return {"serial": serial, "scaled": scaled,
             "same_task_contract": serial["input_contract_sha256"] == scaled["input_contract_sha256"],
             "scope": "conditional_fixed_lane_forecast_not_agent_performance"}
+
+
+def optimize(tasks, max_workers, *, serialization_edges=(), node_budget=20_000):
+    """Bounded exact upper-duration search, with a deterministic node budget."""
+    if not tr._natural(node_budget) or node_budget > 50_000:
+        raise ValueError("invalid_search_budget")
+    edges = tuple(serialization_edges)
+    result = schedule(tasks, max_workers, serialization_edges=edges)
+    return _optimized(tasks, edges, result, node_budget)
+
+
+def _optimized(tasks, edges, result, budget):
+    upper = result["selected"]["window_ms"]["upper"]
+    if upper is None:
+        proof = {"termination": "UNKNOWN_DURATION", "optimality_proven": False,
+                 "objective_lower_ms": None, "objective_upper_ms": None}
+    else:
+        proof = _search(tasks, edges, result, budget)
+    return _with_proof(result, proof)
+
+
+def _search(tasks, edges, result, budget):
+    deps = tr._dependencies(tasks, edges)
+    durations = {tid: task.duration.upper for tid, task in tasks.items()}
+    workers = _validate_workers(result["max_workers"], tasks)
+    upper = result["selected"]["window_ms"]["upper"]
+    proof = improve(deps, durations, tr._topological(deps), workers, upper, budget)
+    return _apply_search(tasks, edges, result, proof)
+
+
+def _apply_search(tasks, edges, result, proof):
+    lanes = proof.pop("lanes")
+    if lanes is not None:
+        candidate = _candidate(tasks, _initial(tasks), edges, lanes, "bounded_exact")
+        if candidate["window_ms"]["upper"] != proof["objective_upper_ms"]:
+            raise ValueError("search_projection_mismatch")
+        result["selected"] = candidate
+    return proof
+
+
+def _with_proof(result, proof):
+    result.pop("schedule_sha256")
+    result["optimization"] = proof
+    result["optimality_proven"] = proof["optimality_proven"]
+    result["schedule_sha256"] = tr.digest(result)
+    return result

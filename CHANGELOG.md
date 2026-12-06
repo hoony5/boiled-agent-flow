@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Bounded exact upper-duration lane search with objective bounds and proof status.
+- Remaining-capacity replanning from recorded task state, preserving occupied lanes.
+- Run-grouped rank calibration, held-out interval sharpness and interleaved CPU measurement.
+- No external runtime dependencies or automatic plan mutation.
+
 ## 0.3.0
 
 - Finite-worker fixed-lane scheduling and deterministic candidate selection.
