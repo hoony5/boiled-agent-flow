@@ -1,0 +1,11 @@
+---
+name: runtime-contracts
+description: Validate task dependencies, cooperative fencing, hash-linked journal batches and basic lifecycle actions using the native Rust evidence CLI.
+---
+# Runtime contracts
+
+Build the native executable using [the JSON API](../../native/evidence/README.md). Use dependency_validate before scheduling. Preserve host-owned claim nonces, canonical ticket bytes and generation when using fence_new_body, fence_seal, fence_validate or fence_is_current. A claim hash is not authentication and a native check does not acquire a worker lock.
+
+Use journal_verify and journal_fold only with the original canonical event body and pinned digest. Verify contiguous sequence and previous hash; reject corruption, gaps and malformed snapshots. Apply the returned snapshot or delta inside the existing authorized host protocol; never rewrite historical hashes. Use task_transition for the seven basic lifecycle actions. Supply verified host readiness and interlock facts. Do not use the result as authorization, actual execution, independent QA or final acceptance.
+
+No models, network or arbitrary commands are invoked by the native kernel.

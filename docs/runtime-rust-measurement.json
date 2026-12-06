@@ -1,0 +1,27 @@
+{
+  "baseline_public": "e83c532f47c0ee6383ccf361dd7be09a9edeabca",
+  "dag_cases": 160,
+  "fence_cases": 576,
+  "lifecycle_cases": 1176,
+  "journal_events": 1200,
+  "old_ms": [
+    34.5494,
+    43.1295,
+    44.6945,
+    46.3728,
+    45.7012
+  ],
+  "rust_host_ms": [
+    48.6435,
+    52.6368,
+    45.7122,
+    44.7586,
+    48.8752
+  ],
+  "median_ratio": 0.9188175192985701,
+  "model_calls": 0,
+  "private_host_baseline": "v0.7.0 internal host",
+  "old_median_ms": 44.6945,
+  "rust_host_median_ms": 48.6435,
+  "latency_change_percent": 8.835539048428798
+}

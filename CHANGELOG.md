@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Native iterative dependency validation, cooperative fencing, legacy canonical-byte journal batch verification/folding, and seven pure task lifecycle actions.
+- Preserve host nonce generation, SHA-compatible canonical JSON, durable writes, locks, observations, authorization and final acceptance.
+- Preserve large integers and use borrowed raw JSON for the host journal batch ABI; no added crates.
+- Native contracts and differential regression against previous Python implementations.
+
 ## 0.7.0
 
 - Native pinned paired scorecard v1/v2, deterministic synthetic fixture creation, artifact receipts and exact-byte reads.

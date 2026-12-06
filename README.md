@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.7.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v070).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.8.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v080).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.7.0)
+## Public scope (v0.8.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -109,7 +109,7 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-Ballistic, Evidence RAG, local QA, paired evaluation and artifact verification run in native Rust in v0.7.0. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+Ballistic, Evidence RAG, local QA, paired evaluation, artifact verification, DAG validation, fencing, journal verification/folding and seven basic lifecycle transitions run in native Rust in v0.8.0. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -120,7 +120,7 @@ cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 
 See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), [Paired evaluation](skills/paired-evaluation/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
 
-For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks and orchestration remain Python. Install from the checkout after building:
+For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, canonical serialization, durable journal writes, locks, admission and orchestration remain Python. Install from the checkout after building:
 
 ```sh
 python -m pip install -e .
@@ -217,7 +217,7 @@ The [local CPU fixture](examples/ballistic_workload.py) executes the same determ
 
 
 
-## Bounded optimality and mid-flight correction (v0.7.0)
+## Bounded optimality and mid-flight correction (v0.8.0)
 
 `ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)` augments the heuristic lane schedule with a bounded exact search. The objective is the makespan at the declared upper durations, with homogeneous non-preemptive worker lanes and fixed precedence/conflict edges. The lower bound is the maximum of the critical path and total work divided by capacity (rounded up). A matching bound or exhaustive search certifies optimality for that model; a node-budget cutoff reports the remaining lower/upper objective gap. At most nine tasks are enumerated and the node budget is capped at 50,000. Unknown durations never yield a finite optimality claim.
 
@@ -252,3 +252,7 @@ See [security boundaries](SECURITY.md). The local tests and synthetic benchmark 
 ## License
 
 [MIT](LICENSE) · BOILED / hoony5. Third-party rights remain applicable.
+
+## Native execution contracts
+
+[Runtime contracts skill](skills/runtime-contracts/SKILL.md) covers DAG validation, cooperative fencing, byte-pinned journal verification/folding, and pure lifecycle transitions. These primitives do not authorize execution, write the journal, acquire a host lock or approve a task. See [migration and measurements](docs/runtime-rust-migration.md).

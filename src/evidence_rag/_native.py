@@ -63,16 +63,41 @@ def call(op, **fields):
     payload = json.dumps({"op": op, **fields}, separators=(",", ":"),
                          ensure_ascii=True, allow_nan=False).encode("utf-8")
     response = _invoke(library, payload)
+    return _result(response)
+
+
+def _result(response):
     if response.get("ok") is not True:
         raise EvidenceRagError(response.get("error", "native_evidence_error"))
     return response["result"]
 
 
-def _invoke(library, payload):
-    ptr = library.evidence_run(payload, len(payload))
+def _invoke(library, payload, function=None):
+    ptr = (function or library.evidence_run)(payload, len(payload))
     if not ptr:
         raise RuntimeError("native evidence returned null")
     try:
         return json.loads(ctypes.string_at(ptr))
     finally:
         library.evidence_free(ptr)
+
+
+def fold_journal(seq, previous, has_state, records):
+    library = _load()
+    function = library.evidence_journal_fold
+    function.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    function.restype = ctypes.c_void_p
+    payload = _journal_payload(seq, previous, has_state, records)
+    return _result(_invoke(library, payload, function))
+
+
+def _journal_payload(seq, previous, has_state, records):
+    header = json.dumps({"seq": seq, "previous": previous, "has_state": has_state},
+                        separators=(",", ":")).encode("utf-8")
+    rows = b",".join(_journal_record(raw, digest) for raw, digest in records)
+    return header[:-1] + b',"records":[' + rows + b']}'
+
+
+def _journal_record(raw, digest):
+    pin = json.dumps(digest, ensure_ascii=True).encode("ascii")
+    return b'{"canonical":' + raw + b',"digest":' + pin + b'}'

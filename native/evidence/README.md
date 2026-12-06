@@ -39,6 +39,24 @@ For example:
 
 The declarative rubric is `benchmark-declarative-qa.v1`, with a `cases` map keyed by case ID. Each case holds checks with `id`, relative `path`, `operator` (`exists`, `contains`, `exact_text`), and `expected`. Keep the pinned rubric outside the worker workspace. The report evaluator accepts already-produced XML; it does not execute tests or authenticate the producer. Neither operation establishes independent product QA.
 
+## Runtime contracts (v0.8.0)
+
+| Operation | Request fields besides op |
+|---|---|
+| dependency_validate | tasks: map of task ID to object with depends_on string array |
+| fence_new_body | queue, task, slot, inbox, definition, nonce (32 lowercase hex characters supplied by host) |
+| fence_seal | body, canonical (legacy UTF-8 canonical JSON string for that exact body) |
+| fence_validate / fence_is_current | queue, ticket, canonical (validation: ticket body; current check: current assignment body) |
+| fence_matches_claim / fence_has_assignment | row and ticket, or row only |
+| fence_require_actor | queue, actor |
+| journal_verify | record: {canonical,digest}, count, previous |
+| journal_fold | seq, previous, has_state, records: array of {canonical,digest} |
+| task_transition | action, status, enabled, attempts, max_attempts, ready, blocked, managed_active_relay |
+
+For JSON CLI journal requests, canonical is the exact event body serialized as a JSON string with the digest field omitted. The original host byte format (UTF-8, sorted keys, compact separators) remains the contract. For ABI batch ingestion, evidence_journal_fold accepts the same envelope without op, with canonical supplied as a raw JSON object rather than an escaped string. Both paths verify the same digest and return seq, last_digest, has_state, snapshot and patch. A snapshot replaces the prior state; a delta merges task rows and replaces component overrides if present. Fold at most 128 records and 8 MB of canonical bytes per call. The ABI host must rebuild the v0.8.0 library before using the new export.
+
+The seven task_transition actions are enable, disable, start, pause, resume, block and retry. Readiness, managed active relay and all authority are host-supplied facts. Returned status, enabled and attempts are pure results, not side effects. Submission, approval, resource admission, durable writes and locks are not implemented by this kernel.
+
 ## Compatibility and boundaries
 
 - The v1 SQLite schema, source offsets, chunk IDs, source hashes and evidence semantics are retained. The native index can read the existing v1 index, and the previous reader can read the native index, within the verified migration cases.

@@ -13,3 +13,5 @@ This release is a local, offline library. It does not launch agents or external 
 
 - Evidence index rebuild only replaces an existing recognized v1 index; a new destination is published without clobbering an existing file. A corrupt or unrelated destination requires explicit operator recovery at a different path. The caller must still serialize concurrent rebuilds and enforce path authorization.
 - Paired comparison consumes a SHA-pinned suite, not live execution. Synthetic fixture creation requires a new directory. Artifact receipts reject hardlinks, links, path traversal and oversized files; these are cooperative local safeguards, not an adversarial sandbox.
+
+- The runtime contract operations consume host-asserted facts; they do not grant permissions, authenticate actors, acquire worker locks or accept a product. Fencing nonces are ownership identifiers, not credentials. Journal digests attest consistency with pinned bytes, not authorship. The caller must authorize every actual state mutation and retain its single-writer protocol.

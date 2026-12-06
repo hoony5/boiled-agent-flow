@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.7.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v070)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.8.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v080)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.7.0)
+## 공개 범위 (v0.8.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -109,7 +109,7 @@ flowchart TD
 
 ## 설치
 
-v0.7.0부터 Ballistic·Evidence RAG·로컬 QA·대응 실험 비교 및 산출물 검증의 핵심 계산은 Rust로 실행한다. 독립 CLI는 Python이나 공급자 키가 필요 없으며 Evidence RAG에는 SQLite FTS5가 포함된다. Cargo.lock 기준으로 빌드한다(Evidence는 Rust 1.89 이상).
+v0.8.0부터 Ballistic·Evidence RAG·로컬 QA·대응 실험·산출물 검증·의존성 DAG·실행권 검증·원장 재생·기본 상태 전이의 핵심 계산은 Rust로 실행한다. 독립 CLI는 Python이나 공급자 키가 필요 없으며, 기존 호스트는 권한·정규 바이트·이벤트 기록 및 최종 수용을 책임진다. Cargo.lock 기준으로 빌드한다(Evidence는 Rust 1.89 이상).
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -213,7 +213,7 @@ print(result["scaled"]["selected"]["window_ms"])
 
 
 
-## 제한된 최적성 검증과 실행 중 궤적 보정 (v0.7.0)
+## 제한된 최적성 검증과 실행 중 궤적 보정 (v0.8.0)
 
 `ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)`는 휴리스틱 레인 계획에 제한된 완전탐색을 추가한다. 목적함수는 동일한 비선점형 작업자 레인, 고정 선행·충돌 직렬화 간선, 선언 소요 시간 상한을 가정한 완료 시간이다. 하한은 임계 경로와 전체 작업량/용량(올림)의 최댓값이다. 하한 일치 또는 탐색 완전 종료 시 해당 모델의 최적성을 확인한다. 탐색 예산 소진 시 하한·상한의 차이를 보고한다. 최대 9개 작업, 최대 50,000 탐색 노드로 제한한다. 미확인 시간에는 유한 최적성을 주장하지 않는다.
 
@@ -247,3 +247,7 @@ python -B -m unittest discover -s tests -v
 ## 라이선스
 
 [MIT](LICENSE) · BOILED (보일드) / hoony5. 제3자 권리는 별도로 적용된다.
+
+## 네이티브 실행 계약
+
+[Runtime Contracts 스킬](skills/runtime-contracts/SKILL.md) · [이관 검증 및 실측](docs/runtime-rust-migration.md). 원장 기록, 잠금, 권한 및 최종 합격 판정은 기존 호스트에 남아 있다.

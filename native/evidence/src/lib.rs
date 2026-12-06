@@ -1,6 +1,10 @@
 //! Offline evidence and local QA. No models or arbitrary command execution.
 pub mod artifact;
 pub mod common;
+pub mod fencing;
+pub mod graph;
+pub mod journal;
+pub mod lifecycle;
 pub mod markdown;
 pub mod paired;
 pub mod paired_fixture;
@@ -55,6 +59,41 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "dependency_validate" => {
+            graph::validate(&v["tasks"])?;
+            Ok(Value::Null)
+        }
+        "fence_new_body" => fencing::new_body(
+            &v["queue"],
+            &v["task"],
+            fields(v, "slot")?,
+            &v["inbox"],
+            &v["definition"],
+            fields(v, "nonce")?,
+        ),
+        "fence_seal" => fencing::seal(&v["body"], fields(v, "canonical")?),
+        "fence_validate" => {
+            fencing::validate(&v["queue"], &v["ticket"], fields(v, "canonical")?)?;
+            Ok(Value::Null)
+        }
+        "fence_is_current" => Ok(json!(fencing::is_current(
+            &v["queue"],
+            &v["ticket"],
+            fields(v, "canonical")?
+        ))),
+        "fence_matches_claim" => Ok(json!(fencing::matches_claim(&v["row"], &v["ticket"]))),
+        "fence_has_assignment" => Ok(json!(fencing::has_assignment(&v["row"]))),
+        "fence_require_actor" => {
+            fencing::require_actor(&v["queue"], &v["actor"])?;
+            Ok(Value::Null)
+        }
+        "journal_verify" => journal::verify(
+            decode(v["record"].clone())?,
+            v["count"].as_u64().ok_or("corrupt_event_chain")?,
+            fields(v, "previous")?,
+        ),
+        "journal_fold" => journal::fold(decode(request)?),
+        "task_transition" => Ok(json!(lifecycle::transition(decode(request)?)?)),
         "parse_markdown" => markdown::parse(
             Path::new(fields(v, "path")?),
             optional_str(&v["expected_sha"])?,
@@ -163,6 +202,25 @@ pub unsafe extern "C" fn evidence_run(input: *const u8, len: usize) -> *mut c_ch
         json!({"ok":false,"error":"invalid_input_buffer"})
     } else {
         respond(unsafe { std::slice::from_raw_parts(input, len) })
+    };
+    CString::new(reply.to_string())
+        .expect("JSON has no literal NUL")
+        .into_raw()
+}
+/// # Safety
+/// The input is len readable bytes containing a raw journal batch JSON object.
+/// Each record contains a canonical JSON value (not an escaped string).
+/// Release the returned pointer exactly once with evidence_free.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_journal_fold(input: *const u8, len: usize) -> *mut c_char {
+    let result = std::panic::catch_unwind(|| {
+        require(!input.is_null() && len <= MAX_INPUT, "invalid_input_buffer")?;
+        journal::fold_raw(unsafe { std::slice::from_raw_parts(input, len) })
+    });
+    let reply = match result {
+        Ok(Ok(value)) => json!({"ok":true,"result":value}),
+        Ok(Err(reason)) => json!({"ok":false,"error":reason}),
+        Err(_) => json!({"ok":false,"error":"internal_native_error"}),
     };
     CString::new(reply.to_string())
         .expect("JSON has no literal NUL")
