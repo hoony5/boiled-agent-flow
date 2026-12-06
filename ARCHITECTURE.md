@@ -58,7 +58,15 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The public v0.2.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+The public v0.3.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+
+
+### Resource and observation calibration (v0.3.0)
+
+The released `ballistic_capacity` computes fixed sequential lane reservations under a specified worker capacity, preserving caller-supplied conflict edges. It selects among three deterministic candidates and leaves dispatch, actual resource admission, and runtime scheduling to the host. This is an initial full-plan forecast, not an estimate of an already-running worker allocation.
+
+The released `ballistic_calibration` separates training and holdout Run identities, preserves unknown bounds, and reports conservative residual expansion and held-out error. The reported coverage is descriptive; it does not establish a probabilistic ETA, statistical independence, or live-model performance. A correction is advisory and cannot revise a frozen plan.
+
 
 
 ### Control and failure paths
@@ -70,7 +78,7 @@ The public v0.2.0 foundation includes the pure trajectory projector and descript
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.2.0 foundation
+### Design versus the released v0.3.0 foundation
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|

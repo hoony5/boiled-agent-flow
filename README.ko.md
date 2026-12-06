@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.2.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v020)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.3.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v030)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.2.0)
+## 공개 범위 (v0.3.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -98,6 +98,8 @@ flowchart TD
 |---|---|
 | `agent_flow_core.dependency_graph` | 작업 ID, 의존성 참조와 순환 여부 검증 |
 | `agent_flow_core.ballistic_trajectory` | 결정론적 관측 재생·조건부 잔여 시간 구간·실측 비교 |
+| `agent_flow_core.ballistic_capacity` | 작업자 수 제약을 반영한 고정 레인 스케줄링 |
+| `agent_flow_core.ballistic_calibration` | 학습·검증 분리 예측 구간 보정 |
 | `agent_flow_core.queue_relay_fencing` | 협력적 단일 호스트의 세대 및 오래된 실행권 검사. 원자적 할당과 인증은 호스트 책임 |
 | `agent_flow_core.run_artifact` | 제한된 파일 읽기, 바이트 수 및 SHA-256 영수증 |
 | `agent_flow_core.local_declarative_qa` | 별도로 관리하는 고정 합격 기준과 실제 파일 비교 |
@@ -184,6 +186,23 @@ print(project(tasks, replay, as_of_ms=3000)["conditional_remaining_ms"])
 ~~~
 
 인증된 원장·실행권·충돌 관제는 호스트 책임이다. 보류·재작업·검수 대기의 시간 상한은 미확인으로 둔다. 실측 비교는 비교 가능한 최초 시도 완료 표본만 집계하며 통계적 신뢰를 입증하지 않는다.
+
+## 자원 제약 궤적 및 예측 보정
+
+`ballistic_capacity.schedule(tasks, max_workers, serialization_edges=...)`는 위상 순서·임계 경로 우선·순차 실행 후보의 고정 레인 계획을 비교한다. 레인은 순차 실행 예약이며 기존 의존성 및 충돌 직렬화 간선을 제거하지 않는다. 작업자 수가 제한된 조건부 시간 구간을 계산하고, 비교한 후보 중 유한 상한을 우선해 선택한다. 전역 최적해라는 보장은 없다. 보류·미확인 시간의 상한은 미확인이다. 기타 자원·권한·실제 실행은 호스트 책임이다.
+
+```python
+from agent_flow_core.ballistic_capacity import compare
+result = compare(tasks, 2)  # 앞선 궤적 예제의 tasks
+print(result["serial"]["selected"]["window_ms"])
+print(result["scaled"]["selected"]["window_ms"])
+```
+
+`ballistic_calibration.fit(training, holdout, cohort=...)`는 학습 표본의 실제 편차만으로 선언 시간 구간을 확장한다. 중복 충돌·코호트 불일치·학습과 검증 간 Run/근거 재사용을 거부한다. 서로 다른 학습 Run ID 2개 이상 및 검증 표본이 필요하다. 보정값·별도 검증 표본의 구간 적중과 오차를 보고하며 통계적 독립성이나 신뢰수준을 추정하지 않는다. 호스트는 업무·환경·시간 측정 기준·공급자 정책의 비교 가능성과 근거를 검증해야 하며 계획을 자동 변경하지 않는다.
+
+[로컬 CPU 실측 예제](examples/ballistic_workload.py)는 동일한 작업을 1개와 4개 레인으로 실제 수행하고 스케줄과 독립적인 산출물 오라클로 검사한다. 비교군별 파일럿 1회·학습 3회·홀드아웃 3회. [실측 결과](docs/ballistic-workload-measurement.md)를 참고한다. 실모델 비교는 아니다.
+
+
 
 ## 검증
 

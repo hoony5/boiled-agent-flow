@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.2.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v020).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.3.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v030).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.2.0)
+## Public scope (v0.3.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -98,6 +98,8 @@ This is an offline, provider-independent foundation extracted from the existing 
 |---|---|
 | `agent_flow_core.dependency_graph` | Validate task identities, dependency references and acyclicity. |
 | `agent_flow_core.ballistic_trajectory` | Deterministic observation replay, conditional remaining windows and observed duration coverage. |
+| `agent_flow_core.ballistic_capacity` | Fixed-lane scheduling under a supplied worker capacity. |
+| `agent_flow_core.ballistic_calibration` | Training/holdout interval adjustment and coverage. |
 | `agent_flow_core.queue_relay_fencing` | Cooperative, single-host dispatch generation and stale actor checks; the host owns atomic claims and authentication. |
 | `agent_flow_core.run_artifact` | Read a bounded artifact and return its byte count and SHA-256 receipt. |
 | `agent_flow_core.local_declarative_qa` | Compare actual files with a pinned, separately held declarative rubric. |
@@ -186,6 +188,23 @@ print(project(tasks, replay, as_of_ms=3000)["conditional_remaining_ms"])
 ~~~
 
 The host still owns authenticated journals, fencing, and collision control. A hold, review wait, or interrupted attempt has an unknown upper duration. Coverage is descriptive over comparable completed first attempts, not calibrated confidence.
+
+## Resource-bounded trajectory and calibration
+
+`ballistic_capacity.schedule(tasks, max_workers, serialization_edges=...)` compares deterministic topological, critical-tail and serial-fallback lane plans. A lane is a sequential reservation; fixed dependency and conflict-serialization edges are never removed. Conditional windows account for these lane edges, not unlimited concurrency. The selected candidate minimizes the finite upper bound among the compared heuristics (then lower bound); global optimality is not proven. Holds and unknown durations stay unbounded. The host must provide all other resource/permission constraints and perform actual dispatch separately.
+
+```python
+from agent_flow_core.ballistic_capacity import compare
+result = compare(tasks, 2)  # tasks from the trajectory example
+print(result["serial"]["selected"]["window_ms"])
+print(result["scaled"]["selected"]["window_ms"])
+```
+
+`ballistic_calibration.fit(training, holdout, cohort=...)` widens declared intervals only by residuals observed in the training set. It rejects conflicting duplicate samples, mixed cohorts, and reused Run/source identities across partitions. At least two distinct training Run IDs and one held-out sample are required. Held-out coverage, out-of-range error, and correction are reported separately; neither statistical independence nor confidence is inferred. Use comparable workloads, environment, timing basis and provider policy. The host validates source evidence; no automatic plan change occurs.
+
+The [local CPU fixture](examples/ballistic_workload.py) executes the same deterministic work under one and four worker lanes with an output oracle independent of the schedule. It uses a pilot, three training trials, and three holdout trials per arm. See [measured fixture results](docs/ballistic-workload-measurement.md). It is not a live LLM benchmark.
+
+
 
 ## Verification
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Finite-worker fixed-lane scheduling and deterministic candidate selection.
+- Evidence-pinned training/holdout interval adjustment and local CPU workload comparison.
+- No runtime dependencies, automatic scheduling authority or provider execution.
+
 ## 0.2.0
 
 - Offline Ballistic trajectory projection with explicit event time, deterministic replay, DAG/serialization intervals, unknown-bound propagation, and comparable duration coverage.
