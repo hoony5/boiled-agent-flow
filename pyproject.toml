@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "boiled-agent-flow"
+version = "0.1.0"
+description = "Offline evidence, dependency validation, fencing and paired evaluation primitives"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/hoony5/boiled-agent-flow"
+
+[project.scripts]
+agent-flow-compare = "agent_flow_core.local_paired_scorecard:main"
+agent-flow-fixture = "agent_flow_core.local_paired_fixture:main"
+evidence-rag = "evidence_rag.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+evidence_rag = ["schemas/*.sql"]
