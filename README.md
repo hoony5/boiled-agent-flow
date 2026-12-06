@@ -23,6 +23,24 @@ Ballistic is our term for the **versioned, top-level mission contract**. The Dir
 
 Ballistic freezes **what must be achieved**, not every implementation step. Managers and workers independently refine their assigned work, choose methods and recover from failures within that contract. A new fact that invalidates the goal, scope, acceptance criteria or shared constraints must be escalated to the Director for an explicit plan revision. Earlier plans and evidence remain attributable to their original version.
 
+
+### Predictable trajectories — inspired by physics engines
+
+In a physics simulation, a projectile's trajectory follows from its initial conditions and a motion law. Agent Flow applies the same design principle to work: **predict the execution trajectory, observe the real state, and correct deviations through explicit rules.** Ballistic is intended to be a state-based, discrete-event control model, not merely a static task list.
+
+| Physics-engine concept | Agent Flow counterpart |
+|---|---|
+| Initial conditions | Versioned plan, source snapshot, verified state and available resources |
+| Target | Final acceptance criteria |
+| Trajectory | Dependency-constrained task states, conditional time windows and resource usage |
+| Collision | Conflicting reads/writes, incompatible contracts or prohibited transitions |
+| Observation and correction | Evidence-backed events, updated forecasts, rework or authorized replanning |
+
+The controller should be deterministic given the same plan, initial state and ordered recorded events. Model answers, actual durations and external effects are observations, not deterministic physical laws. Unknown duration or impact must remain unknown; no fabricated ETA, probability or progress.
+
+[Trajectory model and verification](ARCHITECTURE.md#predictable-execution-trajectory) explains the intended model and its limits. This public release provides supporting primitives, not a live trajectory predictor or a physics engine.
+
+
 ### Role ≠ Agent ≠ Model
 
 | Design element | Responsibility |

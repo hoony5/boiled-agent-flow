@@ -16,6 +16,51 @@ This section describes the intended orchestration contract. The public library i
 | Execution topology | Role, task, agent and model are independent dimensions. A single execution instance can switch roles; independent work can be assigned to many. |
 | Acceptance | Submission, local grade and final acceptance are distinct. Each decision references its plan revision, task, assignment and evidence. |
 
+
+### Predictable execution trajectory
+
+**Target design — physics-inspired discrete-event control, not deterministic LLM inference.**
+
+In projectile motion, the predicted path follows from initial conditions and a motion law. In Agent Flow, the trajectory is a sequence of work states constrained by a versioned contract. Use a discrete-event model because completion and evidence arrive as events, not as continuous position in physical space.
+
+#### State and transition law
+
+Let P be the frozen Ballistic revision, S the state (verified task statuses, dependency readiness, resource ownership, evidence IDs and observed resource consumption), and e an ordered observed event. The intended controller is:
+
+```text
+S[0]     = initial_state(P, source_snapshot, resource_snapshot)
+S[k + 1] = transition(P, S[k], e[k])
+trajectory = replay(P, S[0], recorded_events)
+```
+
+The same initial state, plan and ordered event bytes must reproduce the same state under the same reducer version. Record actual time, generated identifiers, model results, test results and external outcomes as event inputs; do not read hidden clocks or random values inside the reducer. A different LLM answer is a different observation, not a violation of deterministic replay. This does not guarantee the same artifact from the same natural-language request.
+
+#### Forecast and collision
+
+For a fixed acyclic dependency graph (including chosen serialization edges), a fixed as-soon-as-possible dispatch policy, and declared nonnegative duration intervals, propagate conditional completion intervals:
+
+```text
+start_lo[i] = max(end_lo[p] for predecessors p; default 0)
+start_hi[i] = max(end_hi[p] for predecessors p; default 0)
+end_lo[i]   = start_lo[i] + duration_lo[i]
+end_hi[i]   = start_hi[i] + duration_hi[i]
+```
+
+An unknown upper bound propagates as unknown. Finite forecast intervals are conditional on the declared durations, resource assumptions, failure branches and dispatch policy; they are not guaranteed completion times. Resource capacity, queueing, retries and integration delays require explicit modelling or observations. For example, two independent tasks with durations [2,3] and [3,5], followed by a task with duration [1,2], have a conditional critical-path completion interval [4,7]. If their writes conflict and the first two must be serialized, it becomes [6,10]. These are illustrative time units, not measured execution times.
+
+Collision candidates arise when unordered tasks may overlap in time and a write set intersects the other task's read/write set, or when declared contract versions disagree. Uncertain effects are not proof of independence. Hold or serialize affected work; a forecast is never an authorization grant. Capacity limits and caller-authorized hard budgets are enforced separately from forecasts.
+
+#### Observation, correction and acceptance
+
+Forecasts and actual observations remain distinct. Update the remaining trajectory after an observed task result, a verified milestone, a resource change or a failure. Local deviations can trigger a contract-defined rework or rescheduling path. Changes to the goal, shared acceptance criteria or authority require an explicitly authorized new Ballistic revision. Preserve prior forecasts and observations rather than editing their history.
+
+Completion is an evidence-backed terminal predicate, not elapsed time, estimated percentage or the model's confidence. A waypoint is a verified state transition, not an arbitrary position on a progress bar.
+
+**Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
+
+The private design already uses conditional interval forecasting, declared-scope collision checks and plan binding. The complete observation-driven trajectory controller and calibration are design targets; the public v0.1.0 foundation does not include them.
+
+
 ### Control and failure paths
 
 1. **Decide:** the Director fixes the mission-level contract, including exclusions, quantitative acceptance where applicable, dependency edges and known failure branches. Do not require a new strategy decision for routine execution.
