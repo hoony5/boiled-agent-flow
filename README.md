@@ -10,6 +10,68 @@ Use one agent by default. Add execution instances only when parallelism, context
 
 This is our design hypothesis, not a proven equality of quality, time, cost or reliability across arbitrary agents and workloads. Measure equivalent workloads before choosing an execution topology.
 
+
+## The Agent Flow architecture
+
+**Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
+
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.1.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v010).
+
+### Ballistic — decide the mission before execution
+
+Ballistic is our term for the **versioned, top-level mission contract**. The Director reasons backward from the user's goal, compares feasible alternatives and failure paths, and fixes the success criteria, scope, dependencies, ownership, constraints and expected evidence before delegation.
+
+Ballistic freezes **what must be achieved**, not every implementation step. Managers and workers independently refine their assigned work, choose methods and recover from failures within that contract. A new fact that invalidates the goal, scope, acceptance criteria or shared constraints must be escalated to the Director for an explicit plan revision. Earlier plans and evidence remain attributable to their original version.
+
+### Role ≠ Agent ≠ Model
+
+| Design element | Responsibility |
+|---|---|
+| Director | Owns the mission-level Ballistic decision and final acceptance. |
+| Supervisor / Grader | Refines delegated work, grades direct reports, manages rework and hands verified results upward. The same supervisor pattern repeats at each responsibility level. |
+| Worker | Produces artifacts, executes the assigned work and submits evidence. |
+| Agent | A variable execution instance that may perform one or several logical roles. |
+| Model | An inference engine selected for the task, not a fixed organizational rank. |
+
+The organizational ownership tree and the task dependency DAG are separate. A role can own many tasks; an agent can perform several roles sequentially, or multiple agents can execute independent tasks. **Neither the number of roles nor the number of tasks dictates the number of agents.**
+
+### Evidence-driven control loop
+
+The following diagram represents the **target orchestration architecture**:
+
+```mermaid
+flowchart TD
+    G["User goal"] --> D["Director: decide"]
+    D --> B["Ballistic Plan: versioned contract"]
+    B --> S["Supervisor: refine and delegate"]
+    S --> W["Worker: execute"]
+    W --> E["Artifacts and evidence"]
+    E --> Q["Grader: verify against acceptance criteria"]
+    T["Independent tests / QA"] --> Q
+    Q -->|PASS| A["Verified handoff / final acceptance"]
+    Q -->|REWORK| W
+    Q -->|BLOCKED| H["Hold"]
+    Q -->|ESCALATE| D
+```
+
+A submission is not a pass. A Grader's local pass is not automatically mission completion. Independent tests, source evidence and the correct plan/assignment version must support acceptance. A worker's self-review, even under a different role, is not independent verification.
+
+### One contract, variable execution topology
+
+```text
+Same Ballistic Plan + task DAG + acceptance criteria
+
+Single agent  : Director → Supervisor → Worker → Grader
+Multiple agents: Director → Supervisors → independent Workers → Graders
+
+Same goal, permissions and verification. Different scheduling.
+```
+
+Start with one execution instance. Increase concurrency only when independent work is ready, ownership/write boundaries are safe and measured gains justify context transfer, coordination and integration costs. Use evidence-backed paired evaluation rather than agent count as a proxy for intelligence or quality.
+
+See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
+
+
 ## Public scope (v0.1.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.

@@ -2,6 +2,40 @@
 
 [한국어](ARCHITECTURE.ko.md) · [README](README.md)
 
+
+## Target control plane: Ballistic
+
+This section describes the intended orchestration contract. The public library is the evidence and validation foundation, not the runtime enforcing the complete contract.
+
+| Boundary | Intended invariant |
+|---|---|
+| Ballistic Plan | An immutable revision binds the objective, scope, ownership, shared task dependencies, acceptance criteria, allowed branches, resources and constraints. |
+| Director | Resolves ambiguity, compares alternatives and defines falsifiable success criteria; authorizes changes to the top-level contract. |
+| Recursive Supervisor / Grader | Refines the delegated scope and grades direct reports. Local sequencing, implementation choices and rework remain autonomous within the parent contract. |
+| Worker | Owns concrete execution and artifact production within its delegated boundary; may not approve its own output as independent QA. |
+| Execution topology | Role, task, agent and model are independent dimensions. A single execution instance can switch roles; independent work can be assigned to many. |
+| Acceptance | Submission, local grade and final acceptance are distinct. Each decision references its plan revision, task, assignment and evidence. |
+
+### Control and failure paths
+
+1. **Decide:** the Director fixes the mission-level contract, including exclusions, quantitative acceptance where applicable, dependency edges and known failure branches. Do not require a new strategy decision for routine execution.
+2. **Refine:** each Supervisor derives actionable subtasks inside its scope. The ownership tree does not erase cross-team DAG dependencies.
+3. **Execute:** the host allocates ready work to the smallest suitable set of execution instances. Overlapping writes, missing prerequisites and resource constraints must be resolved before parallel dispatch.
+4. **Grade:** collect actual artifact and test evidence. A Supervisor returns PASS, REWORK, BLOCKED or ESCALATE for its own scope; independent QA is a separate evidence source.
+5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
+6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
+
+### Design versus the released v0.1.0 foundation
+
+| Concept | Included public primitive | Outside this release |
+|---|---|---|
+| Ballistic / dependency contract | Task ID, dependency and cycle validator | Plan authoring, version persistence, branch selection and Director orchestration |
+| Execution topology | Cooperative claim/generation fencing checks | Scheduler, atomic claim store, actual agents and provider execution |
+| Recursive Grader | Pinned declarative QA and JUnit/TRX case validation | Manager hierarchy, automatic grading and rework execution |
+| Evidence ledger | Bounded artifact receipts and source-verified retrieval | Durable orchestration journal, authenticated evidence and production acceptance |
+| Strategy measurement | Matched-trial comparison and a synthetic reproducibility fixture | Live single/multi-agent experiment and empirical performance claims |
+
+
 ## Dependency boundaries
 
 ```text
