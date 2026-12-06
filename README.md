@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.1.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v010).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.2.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v020).
 
 ### Ballistic — decide the mission before execution
 
@@ -38,7 +38,7 @@ In a physics simulation, a projectile's trajectory follows from its initial cond
 
 The controller should be deterministic given the same plan, initial state and ordered recorded events. Model answers, actual durations and external effects are observations, not deterministic physical laws. Unknown duration or impact must remain unknown; no fabricated ETA, probability or progress.
 
-[Trajectory model and verification](ARCHITECTURE.md#predictable-execution-trajectory) explains the intended model and its limits. This public release provides supporting primitives, not a live trajectory predictor or a physics engine.
+[Trajectory model and verification](ARCHITECTURE.md#predictable-execution-trajectory) explains the intended model and its limits. The public release includes a deterministic offline trajectory projector. A host supplies verified observations and a clock; it does not include a physical simulator or live agent runtime.
 
 
 ### Role ≠ Agent ≠ Model
@@ -90,13 +90,14 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.1.0)
+## Public scope (v0.2.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
 | Component | Purpose |
 |---|---|
 | `agent_flow_core.dependency_graph` | Validate task identities, dependency references and acyclicity. |
+| `agent_flow_core.ballistic_trajectory` | Deterministic observation replay, conditional remaining windows and observed duration coverage. |
 | `agent_flow_core.queue_relay_fencing` | Cooperative, single-host dispatch generation and stale actor checks; the host owns atomic claims and authentication. |
 | `agent_flow_core.run_artifact` | Read a bounded artifact and return its byte count and SHA-256 receipt. |
 | `agent_flow_core.local_declarative_qa` | Compare actual files with a pinned, separately held declarative rubric. |
@@ -161,6 +162,30 @@ for hit in index.search("evidence verification", budget_bytes=8000)["hits"]:
 ```
 
 This retrieves source evidence, not an AI-generated answer. Apply the host's authorization before using retrieved data. The index is derived data; no database file or private source corpus is shipped.
+
+## Executable trajectory example
+
+Integer milliseconds; the host supplies validated status observations. Immediate activation/dispatch and declared first-start-to-acceptance durations are assumptions, not guaranteed ETAs.
+
+~~~python
+from agent_flow_core.ballistic_trajectory import Bounds, Task, Replay, project
+
+tasks = {"a": Task(Bounds(2000, 3000)),
+         "b": Task(Bounds(3000, 5000)),
+         "join": Task(Bounds(1000, 2000), ("a", "b"))}
+replay = Replay(tasks)
+ready = {"status": "ready", "attempts": 0, "enabled": True}
+replay.consume(1, 0, {tid: ready for tid in tasks})
+print(project(tasks, replay)["conditional_remaining_ms"])
+# {'lower': 4000, 'upper': 7000}
+print(project(tasks, replay, serialization_edges=(("a", "b"),))["conditional_remaining_ms"])
+# {'lower': 6000, 'upper': 10000}
+replay.consume(2, 0, {"a": {"status": "running", "attempts": 1, "enabled": True}})
+print(project(tasks, replay, as_of_ms=3000)["conditional_remaining_ms"])
+# upper is None: the observed running task reached its declared upper bound.
+~~~
+
+The host still owns authenticated journals, fencing, and collision control. A hold, review wait, or interrupted attempt has an unknown upper duration. Coverage is descriptive over comparable completed first attempts, not calibrated confidence.
 
 ## Verification
 

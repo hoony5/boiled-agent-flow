@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.1.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v010)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.2.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v020)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,13 +90,14 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.1.0)
+## 공개 범위 (v0.2.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
 | 구성 | 책임 |
 |---|---|
 | `agent_flow_core.dependency_graph` | 작업 ID, 의존성 참조와 순환 여부 검증 |
+| `agent_flow_core.ballistic_trajectory` | 결정론적 관측 재생·조건부 잔여 시간 구간·실측 비교 |
 | `agent_flow_core.queue_relay_fencing` | 협력적 단일 호스트의 세대 및 오래된 실행권 검사. 원자적 할당과 인증은 호스트 책임 |
 | `agent_flow_core.run_artifact` | 제한된 파일 읽기, 바이트 수 및 SHA-256 영수증 |
 | `agent_flow_core.local_declarative_qa` | 별도로 관리하는 고정 합격 기준과 실제 파일 비교 |
@@ -159,6 +160,30 @@ for hit in index.search("evidence verification", budget_bytes=8000)["hits"]:
 ```
 
 검색 결과는 모델이 생성한 답변이 아니라 원본에서 조회한 근거다. 활용 전에 호스트의 접근 권한을 적용해야 한다. 검색 인덱스는 재생성 가능한 파생 데이터이며 DB 파일이나 비공개 코퍼스는 배포하지 않는다.
+
+## 예측 가능한 실행 꽤적
+
+단위는 ms. 완료는 호스트 검증 상태로만 판정한다. 시간 구간은 즉시 활성화·배정과 선언 소요 시간을 가정하며 보장이 아니다.
+
+~~~python
+from agent_flow_core.ballistic_trajectory import Bounds, Task, Replay, project
+
+tasks = {"a": Task(Bounds(2000, 3000)),
+         "b": Task(Bounds(3000, 5000)),
+         "join": Task(Bounds(1000, 2000), ("a", "b"))}
+replay = Replay(tasks)
+ready = {"status": "ready", "attempts": 0, "enabled": True}
+replay.consume(1, 0, {tid: ready for tid in tasks})
+print(project(tasks, replay)["conditional_remaining_ms"])
+# {'lower': 4000, 'upper': 7000}
+print(project(tasks, replay, serialization_edges=(("a", "b"),))["conditional_remaining_ms"])
+# {'lower': 6000, 'upper': 10000}
+replay.consume(2, 0, {"a": {"status": "running", "attempts": 1, "enabled": True}})
+print(project(tasks, replay, as_of_ms=3000)["conditional_remaining_ms"])
+# upper is None: the observed running task reached its declared upper bound.
+~~~
+
+인증된 원장·실행권·충돌 관제는 호스트 책임이다. 보류·재작업·검수 대기의 시간 상한은 미확인으로 둔다. 실측 비교는 비교 가능한 최초 시도 완료 표본만 집계하며 통계적 신뢰를 입증하지 않는다.
 
 ## 검증
 

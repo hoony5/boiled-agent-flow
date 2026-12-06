@@ -58,7 +58,7 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The private design already uses conditional interval forecasting, declared-scope collision checks and plan binding. The complete observation-driven trajectory controller and calibration are design targets; the public v0.1.0 foundation does not include them.
+The public v0.2.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
 
 
 ### Control and failure paths
@@ -70,11 +70,11 @@ The private design already uses conditional interval forecasting, declared-scope
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.1.0 foundation
+### Design versus the released v0.2.0 foundation
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|
-| Ballistic / dependency contract | Task ID, dependency and cycle validator | Plan authoring, version persistence, branch selection and Director orchestration |
+| Ballistic / dependency contract | DAG validation, observation replay and conditional remaining windows | Full plan authoring, trusted journal storage and live orchestration |
 | Execution topology | Cooperative claim/generation fencing checks | Scheduler, atomic claim store, actual agents and provider execution |
 | Recursive Grader | Pinned declarative QA and JUnit/TRX case validation | Manager hierarchy, automatic grading and rework execution |
 | Evidence ledger | Bounded artifact receipts and source-verified retrieval | Durable orchestration journal, authenticated evidence and production acceptance |
