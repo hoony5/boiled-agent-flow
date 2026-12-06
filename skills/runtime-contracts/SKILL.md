@@ -21,3 +21,5 @@ Use v0.12.0 provider result, artifact scope, advisory, cost and attempt operatio
 Use v0.13.0 SSE and round receipt operations for local stream replay and accounting only. Preserve the actual transport clock, the host error boundary, unknown usage and cost provenance. Stream output is untrusted evidence, not authority. Do not retain raw deltas or hidden reasoning in operational summaries.
 
 The optional v0.14.0 native transport performs one explicit network-capable Responses POST. Use it only after host authority and budget checks. Never retry automatically on ambiguous outcome, bypass required proxy/CA settings, or accept a provider response without the existing independent host checks. See [transport contract](../../native/transport/README.md).
+
+The v0.15.0 raw streaming transport supports only the listed fixed-origin Batch/file and stored Responses routes. Use explicit host authorization, preserve byte/size contracts, close each handle, observe response IDs before completion, and recover by GET only. Never resend an uncertain POST. See [transport ABI](../../native/transport/README.md).

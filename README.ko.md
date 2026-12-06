@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0140)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0150)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.14.0)
+## 공개 범위 (v0.15.0)
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
 
@@ -112,11 +112,11 @@ flowchart TD
 | Native JSON & Provider Policy | 엄격한 JSON·레거시 정규 바이트·원장 재생·공급자 예약 및 사용량 검증 |
 | Native Provider Response & Attempts | 모델·함수 호출·산출물 범위·Batch 자문·비용 및 실행 시도 검증 |
 | Native SSE & Round Receipts | 증분 SSE 프레임·운영 요약·회차별 사용량 및 비용 배치 |
-| Native HTTP/SSE Transport | 선택 빌드·고정 주소·TLS 검증·리다이렉트 차단·직접 SSE 처리 |
+| Native HTTP/SSE Transport | 고정 주소·TLS 검증·Responses/Batch·증분 스트리밍·리다이렉트 차단 |
 
 ## 설치
 
-v0.14.0은 관리형 Responses HTTP 전송과 SSE 파싱을 별도의 Rust 전송 라이브러리에서 통합한다. 오프라인 코어는 기존 의존성을 유지하며, 전송 모듈을 사용할 때만 TLS·HTTP 의존성을 빌드한다. 인증·비용 예약·실행권은 호스트 책임이다.
+v0.15.0은 관리형 Responses HTTP/SSE에 이어 Batch·파일 전송·저장 응답 조회를 별도 Rust 전송 라이브러리에서 처리한다. 기존 오프라인 코어의 의존성은 변경하지 않는다. 인증·비용 예약·실행 권한과 복구 정책은 호스트 책임이다.
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -128,7 +128,7 @@ cargo build --release --locked --manifest-path native/transport/Cargo.toml
 
 [Ballistic 스킬](skills/ballistic/SKILL.md), [Evidence RAG 스킬](skills/evidence-rag/SKILL.md), [로컬 QA 스킬](skills/local-qa/SKILL.md), [대응 실험 평가 스킬](skills/paired-evaluation/SKILL.md), [Ballistic API](native/ballistic/README.md), [Evidence API](native/evidence/README.md)를 참고한다.
 
-기존 호스트 API는 Python 3.11 이상을 사용한다. 관리형 Responses HTTP/SSE는 별도 Rust 전송 라이브러리로 수행하며, 인증·비용 예약·승인·복구와 기타 전송 경로는 호스트에 남아 있다. 전체 회귀 테스트에는 전송 라이브러리 빌드도 필요하다.
+기존 호스트 API는 Python 3.11 이상을 사용한다. 관리형 Responses와 Batch·Probe·Astra/Solo의 HTTP 전송은 Rust가 처리하며 인증·비용 예약·파일 경계·복구·기타 전송 경로는 호스트에 남아 있다. 전체 회귀 테스트에는 전송 라이브러리 빌드도 필요하다.
 
 ```sh
 python -m pip install -e .
@@ -283,3 +283,7 @@ python -B -m unittest discover -s tests -v
 ## 네이티브 HTTP/SSE 전송
 
 [전송 API 및 신뢰 경계](native/transport/README.md) · [실측 및 검증](docs/http-rust-migration.md). 로컬 시험은 실제 키나 모델 호출을 사용하지 않는다. Batch 등 다른 전송 경로는 아직 호스트에 남아 있다.
+
+## 네이티브 스트리밍 공급자 경로 (v0.15.0)
+
+Batch 업로드·생성·조회·취소·다운로드 및 저장 응답 조회가 고정 주소 네이티브 HTTP 스트리밍 핸들을 사용한다. 기존 호스트의 조기 응답 ID 관측과 GET 전용 복구, 파일 크기 제한, 비용·승인 정책을 보존한다. [전송 계약](native/transport/README.md) · [검증 결과](docs/http-stream-rust-migration.md).

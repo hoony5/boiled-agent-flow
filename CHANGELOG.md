@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- Native fixed-route streaming response handles for Batch, file transfer and stored Responses recovery.
+- Integrate Batch, probe/smoke and Astra/Solo host paths without changing their approval or recovery contracts.
+- Preserve exact request bytes, bounded reads, early response-ID observation and explicit handle closure. Local HTTP tests only; no new dependencies.
+
 ## 0.14.0
 
 - Optional native fixed-origin HTTPS Responses transport, fused SSE processing and stable redacted failure codes.
