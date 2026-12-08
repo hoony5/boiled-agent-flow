@@ -198,6 +198,92 @@ fn count(job: HANDLE) -> Result<u32> {
     )?;
     Ok(a.ActiveProcesses)
 }
+// Job active accounting can reach zero before every individual process
+// object is signaled. Retain query/synchronize handles for the members
+// observed before termination; never kill or wait on an unverified PID.
+fn member_pids(job: HANDLE) -> Result<Vec<usize>> {
+    let header = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList);
+    let mut capacity = (count(job)? as usize).saturating_add(16);
+    loop {
+        let bytes = capacity
+            .checked_mul(size_of::<usize>())
+            .and_then(|n| n.checked_add(header))
+            .ok_or("native_process_member_list_failed")?;
+        let size = u32::try_from(bytes).map_err(|_| "native_process_member_list_failed")?;
+        let mut storage = vec![0usize; bytes.div_ceil(size_of::<usize>())];
+        let ptr = storage
+            .as_mut_ptr()
+            .cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>();
+        let ok = unsafe {
+            QueryInformationJobObject(
+                job,
+                JobObjectBasicProcessIdList,
+                ptr.cast(),
+                size,
+                null_mut(),
+            )
+        };
+        if ok != 0 {
+            let n = unsafe { (*ptr).NumberOfProcessIdsInList } as usize;
+            need(n <= capacity, "native_process_member_list_failed")?;
+            let ids = unsafe {
+                std::slice::from_raw_parts(
+                    storage.as_ptr().cast::<u8>().add(header).cast::<usize>(),
+                    n,
+                )
+            };
+            return Ok(ids.to_vec());
+        }
+        need(
+            unsafe { GetLastError() } == ERROR_MORE_DATA,
+            "native_process_member_list_failed",
+        )?;
+        let assigned = unsafe { (*ptr).NumberOfAssignedProcesses } as usize;
+        capacity = capacity
+            .checked_mul(2)
+            .ok_or("native_process_member_list_failed")?
+            .max(assigned);
+    }
+}
+fn member_handles(job: HANDLE) -> Result<Vec<OwnedHandle>> {
+    let mut handles = Vec::new();
+    for p in member_pids(job)? {
+        let p = u32::try_from(p).map_err(|_| "native_process_member_identity_unverified")?;
+        let h = unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                p,
+            )
+        };
+        if h.is_null() {
+            if matches!(unsafe { GetLastError() }, 87 | 1168) {
+                continue;
+            }
+            return Err("native_process_member_identity_unverified");
+        }
+        let h = owned(h, "native_process_member_identity_unverified")?;
+        let mut member = 0;
+        need(
+            unsafe { IsProcessInJob(raw(&h), job, &mut member) } != 0,
+            "native_process_member_identity_unverified",
+        )?;
+        if member != 0 {
+            handles.push(h);
+        }
+    }
+    Ok(handles)
+}
+fn await_exit(h: HANDLE, end: Instant, reason: &'static str) -> Result<()> {
+    let left = end
+        .saturating_duration_since(Instant::now())
+        .as_millis()
+        .min(5000) as u32;
+    need(
+        unsafe { WaitForSingleObject(h, left) } == WAIT_OBJECT_0,
+        reason,
+    )
+}
 fn active(n: &str) -> Result<Value> {
     let n = name(n)?;
     let h = unsafe { OpenJobObjectW(4, 0, n.as_ptr()) };
@@ -315,6 +401,54 @@ fn input(gate: bool) -> Result<OwnedHandle> {
     drop(writer);
     inheritable(raw(&reader))
 }
+fn child_input(v: &Value) -> Result<OwnedHandle> {
+    let gate = v["gate"].as_bool().ok_or("invalid_process_gate")?;
+    if v["stdin"].is_null() {
+        return input(gate);
+    }
+    need(!gate, "invalid_process_stdin_gate_pair")?;
+    let h = usize::try_from(number(v, "stdin")?).map_err(|_| "invalid_process_stdio")? as HANDLE;
+    need(
+        !h.is_null() && h != INVALID_HANDLE_VALUE,
+        "invalid_process_stdio",
+    )?;
+    inheritable(h)
+}
+// An explicit environment never inherits ambient credentials. The existing
+// host allowlists use ASCII variable names and Unicode values.
+fn environment(v: &Value) -> Result<Option<Vec<u16>>> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    let values = v.as_object().ok_or("invalid_process_environment")?;
+    let mut sorted = BTreeMap::new();
+    for (key, value) in values {
+        need(
+            !key.is_empty() && key.bytes().all(|b| b.is_ascii() && b != 0 && b != b'='),
+            "invalid_process_environment",
+        )?;
+        let value = value.as_str().ok_or("invalid_process_environment")?;
+        need(!value.contains('\0'), "invalid_process_environment")?;
+        need(
+            sorted
+                .insert(key.to_ascii_uppercase(), (key, value))
+                .is_none(),
+            "duplicate_process_environment",
+        )?;
+    }
+    let mut block = Vec::new();
+    for (_, (key, value)) in sorted {
+        block.extend(key.encode_utf16());
+        block.push(b'=' as u16);
+        block.extend(value.encode_utf16());
+        block.push(0);
+    }
+    if block.is_empty() {
+        block.push(0);
+    }
+    block.push(0);
+    Ok(Some(block))
+}
 struct Attributes {
     storage: Vec<usize>,
 }
@@ -375,7 +509,8 @@ fn spawn(job: HANDLE, v: &Value) -> Result<Child> {
         need(Path::new(s).is_absolute(), "invalid_process_cwd")?;
         Some(wide(s)?)
     };
-    let stdin = input(v["gate"].as_bool().ok_or("invalid_process_gate")?)?;
+    let stdin = child_input(v)?;
+    let env = environment(&v["env"])?;
     let stdout = out_handle(v, "stdout", STD_OUTPUT_HANDLE)?;
     let stderr = out_handle(v, "stderr", STD_ERROR_HANDLE)?;
     let handles = [raw(&stdin), raw(&stdout), raw(&stderr)];
@@ -399,8 +534,11 @@ fn spawn(job: HANDLE, v: &Value) -> Result<Child> {
                 null(),
                 null(),
                 1,
-                CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
-                null(),
+                CREATE_SUSPENDED
+                    | EXTENDED_STARTUPINFO_PRESENT
+                    | CREATE_NO_WINDOW
+                    | CREATE_UNICODE_ENVIRONMENT,
+                env.as_ref().map_or(null(), |b| b.as_ptr().cast()),
                 cwd.as_ref().map_or(null(), |s| s.as_ptr()),
                 &info.StartupInfo,
                 &mut p,
@@ -513,7 +651,8 @@ impl Guard {
     }
     fn stop(&self) -> Result<()> {
         let job = raw(&self.job);
-        if count(job)? != 0 {
+        let observed = member_handles(job);
+        if count(job) != Ok(0) {
             need(
                 unsafe { TerminateJobObject(job, 1) } != 0,
                 "native_process_tree_termination_failed",
@@ -527,13 +666,17 @@ impl Guard {
             )?;
             thread::sleep(Duration::from_millis(10));
         }
+        for member in &observed? {
+            await_exit(
+                raw(member),
+                end,
+                "native_process_member_termination_unverified",
+            )?;
+        }
         if let Some(child) = self.child.as_ref() {
-            let left = end
-                .saturating_duration_since(Instant::now())
-                .as_millis()
-                .min(5000) as u32;
-            need(
-                unsafe { WaitForSingleObject(raw(&child.process), left) } == WAIT_OBJECT_0,
+            await_exit(
+                raw(&child.process),
+                end,
                 "native_process_root_termination_unverified",
             )?;
         }
@@ -641,5 +784,24 @@ mod tests {
         assert_eq!(prior_gone(p, c).unwrap(), false);
         assert_eq!(prior_gone(p, c + 1).unwrap(), true);
         assert!(parent(p, c).is_err());
+    }
+    #[test]
+    fn environment_is_explicit_sorted_unicode_and_double_terminated() {
+        let v = json!({"z":"\u{ac00}", "a":"x"});
+        let block = environment(&v).unwrap().unwrap();
+        assert_eq!(
+            block,
+            "a=x\0z=\u{ac00}\0\0".encode_utf16().collect::<Vec<_>>()
+        );
+        assert_eq!(environment(&json!({})).unwrap(), Some(vec![0, 0]));
+        assert_eq!(environment(&Value::Null).unwrap(), None);
+        for bad in [
+            json!({"Path":"a","PATH":"b"}),
+            json!({"a=b":"x"}),
+            json!({"a":"x\0y"}),
+            json!({"a":1}),
+        ] {
+            assert!(environment(&bad).is_err());
+        }
     }
 }

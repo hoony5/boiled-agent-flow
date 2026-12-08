@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.19.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0190).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.20.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0200).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.19.0)
+## Public scope (v0.20.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. The default offline cores do not launch models, execute worker commands, or install hooks. A separately built optional Windows process library can execute an explicitly caller-approved command; it is not an agent runtime or authorization boundary.
 
@@ -117,7 +117,7 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-v0.19.0 adds a separate Windows process-control library for explicit caller-approved Job-contained commands. The existing offline and transport dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.20.0 extends the optional Windows process library with explicit environment blocks, stdin handles and verified member exit. Rebuild the process DLL for ABI 2 before using the updated host. The existing offline and transport dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -312,3 +312,7 @@ The evidence kernel calculates exact distinct descendant priority and actor occu
 ## Optional Windows process lifecycle (v0.19.0)
 
 The separate native process library creates a suspended executable with Windows Job membership at creation, restricted standard-handle inheritance and explicit resume. The private host uses it for Relay Guardian and mini-QA/CI containment. Existing authorization, cost reservation, durable prelaunch arm receipt, restart policy and independent acceptance remain host-owned. No PID adoption or new live model route is added. BAT/CMD compatibility uses the existing Python gated entry inside the Job. POSIX and other worker process adapters remain in the host. [API](native/process/README.md) | [Local validation and timing](docs/process-rust-migration.md).
+
+## Native managed worker lifecycle (v0.20.0)
+
+Windows managed fixture workers and provider fixture subprocesses now use the native Job process library. Host-supplied restricted environment variables and raw prompt bytes are retained; normal exit and explicit stop drain the Job, confirm root exit, and wait for member handles captured before termination. The process ABI is now 2: old DLLs are rejected rather than silently ignoring the new environment/stdin fields. General Popen compatibility, POSIX and actual model execution authority remain outside this change. [Validation and local timings](docs/native-worker-rust-migration.md).

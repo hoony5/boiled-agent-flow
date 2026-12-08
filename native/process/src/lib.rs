@@ -18,7 +18,7 @@ pub fn execute(v: Value) -> Result<Value> {
 }
 #[no_mangle]
 pub extern "C" fn process_abi_version() -> u32 {
-    1
+    2
 }
 /// # Safety
 /// Input is a readable byte span for the duration of the call.

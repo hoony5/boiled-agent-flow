@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0
+
+- Windows managed fixture worker and provider fixture process creation/lifecycle now use the native Job library.
+- Explicit UTF-16 environment block and borrowed stdin handle; preserve existing host allowlists and prompt pipe.
+- Verify exit signals for observed Job members in addition to root exit and zero active accounting; retain the original failing case as a regression.
+- Process ABI v2 rejects stale DLLs. No new external dependency versions or provider calls.
+
 ## 0.19.0
 
 - Separate optional Windows process ABI for suspended Win32 process creation, Job membership at creation, restricted standard-handle inheritance, explicit resume and owned Job lifecycle.

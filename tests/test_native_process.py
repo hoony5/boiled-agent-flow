@@ -1,12 +1,14 @@
 """Real Windows process creation; no model execution or network access."""
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import time
 import unittest
 import uuid
+from unittest.mock import patch
 
 from evidence_rag import _process
 from evidence_rag.errors import EvidenceRagError
@@ -94,6 +96,41 @@ class NativeProcessTests(unittest.TestCase):
             with self.assertRaisesRegex(EvidenceRagError, "already_created"):
                 _process.request("spawn", handle=handle, argv=["not-absolute"], gate=False)
 
+    def test_explicit_environment_and_stdin(self):
+        data = b"raw\x00\xff\r\n" * 10000
+        with patch.dict(os.environ, {"AF_AMBIENT_CANARY": "must-not-inherit"}):
+            self._pipe_roundtrip(data)
+        result = json.loads(self.log.read_text("utf-8"))
+        import hashlib
+        self.assertEqual(result, [None, "\uac00\ub098", hashlib.sha256(data).hexdigest()])
+
+    def _pipe_roundtrip(self, data):
+        read_fd, write_fd = os.pipe()
+        with os.fdopen(read_fd, "rb") as inp, os.fdopen(write_fd, "wb") as writer:
+            with self.log.open("xb") as out, job() as handle:
+                self._start_pipe(handle, inp, out)
+                inp.close()
+                self._send_input(handle, writer, data)
+
+    def _send_input(self, handle, writer, data):
+        self.assertTrue(_process.request("resume", handle=handle))
+        writer.write(data)
+        writer.close()
+        self.assertEqual(_process.request("wait", handle=handle, timeout_ms=5000), 0)
+
+    def _start_pipe(self, handle, inp, out):
+        import msvcrt
+        env = {"SystemRoot": os.environ["SystemRoot"], "AF_EXPLICIT": "\uac00\ub098"}
+        code = self._echo_code()
+        fd = msvcrt.get_osfhandle(out.fileno())
+        _process.request("spawn", handle=handle, argv=[sys.executable, "-B", "-c", code],
+                         gate=False, stdin=msvcrt.get_osfhandle(inp.fileno()), env=env,
+                         stdout=fd, stderr=fd)
+
+    def _echo_code(self):
+        return ("import os,sys,json,hashlib;"
+                "print(json.dumps([os.getenv('AF_AMBIENT_CANARY'),os.getenv('AF_EXPLICIT'),"
+                "hashlib.sha256(sys.stdin.buffer.read()).hexdigest()]))")
     def test_kill_is_owned_job_only_and_drains_descendant(self):
         marker = self.root / "child-ready"
         with self.log.open("xb") as out, job() as handle:

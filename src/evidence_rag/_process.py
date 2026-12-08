@@ -26,7 +26,7 @@ def _load():
     library = ctypes.CDLL(str(path.resolve(strict=True)))
     library.process_abi_version.argtypes = []
     library.process_abi_version.restype = ctypes.c_uint32
-    if library.process_abi_version() != 1:
+    if library.process_abi_version() != 2:
         raise EvidenceRagError("native_process_abi_mismatch")
     _bind(library)
     return library
