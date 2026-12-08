@@ -162,16 +162,21 @@ fn unique(xs: &[String]) -> Vec<&str> {
 fn placeholders(n: usize) -> String {
     vec!["?"; n].join(",")
 }
-fn candidates(
+/// Read-only ranked candidates for a host with an explicit custom ranking policy.
+pub fn candidates(
     conn: &Connection,
     tokens: &[String],
     owners: &[String],
     dimensions: &[String],
+    limit: usize,
 ) -> Result<Vec<Value>> {
+    if tokens.is_empty() {
+        return Ok(vec![]);
+    }
     let owners = unique(owners);
     let dims = unique(dimensions);
     require(
-        owners.len() <= 2000 && dims.len() <= 48,
+        owners.len() <= 2000 && dims.len() <= 48 && (1..=2000).contains(&limit),
         "evidence_rag_fts_budget_invalid",
     )?;
     require(
@@ -197,7 +202,7 @@ fn candidates(
             .chain(owners)
             .map(|s| rusqlite::types::Value::Text(s.into())),
     );
-    params.push(rusqlite::types::Value::Integer(256));
+    params.push(rusqlite::types::Value::Integer(limit as i64));
     let mut stmt = sql(conn.prepare(&q))?;
     let mut rows = sql(stmt.query(params_from_iter(params)))?;
     let mut out = Vec::new();
@@ -206,7 +211,7 @@ fn candidates(
     }
     Ok(out)
 }
-fn nearest_guard(conn: &Connection, hit: &Value) -> Result<Option<Value>> {
+pub fn nearest_guard(conn: &Connection, hit: &Value) -> Result<Option<Value>> {
     let q=format!("SELECT {COLUMNS},0.0 FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.source_id=? AND c.chunk_id<>? AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ('constraint','precondition')) ORDER BY abs(c.start_line-?) LIMIT 1");
     let mut stmt = sql(conn.prepare(&q))?;
     let mut rows = sql(stmt.query(rusqlite::params![
@@ -261,17 +266,17 @@ pub fn verify_chunk(hit: &Value, roots: &[PathBuf]) -> Result<Value> {
     Ok(hit.clone())
 }
 #[derive(Default, Serialize)]
-struct Context {
-    hits: Vec<Value>,
-    used: usize,
-    skipped: usize,
+pub struct Context {
+    pub hits: Vec<Value>,
+    pub used: usize,
+    pub skipped: usize,
 }
 fn cost(chosen: &[Value]) -> Result<usize> {
     chosen
         .iter()
         .try_fold(0, |a, h| Ok(a + fields(h, "content")?.len() + 250))
 }
-fn assemble(
+pub fn assemble(
     conn: &Connection,
     ranked: Vec<Value>,
     budget: usize,
@@ -341,7 +346,7 @@ pub fn search(args: Search) -> Result<Value> {
         return Ok(result(&args, Context::default(), 0));
     }
     let conn = store::open(&args.db)?;
-    let mut rows = candidates(&conn, &tokens, &args.owners, &args.dimensions)?;
+    let mut rows = candidates(&conn, &tokens, &args.owners, &args.dimensions, 256)?;
     for hit in &mut rows {
         rank(hit, &tokens)?;
     }

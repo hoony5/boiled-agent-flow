@@ -1,5 +1,7 @@
 # 아키텍처
 
+> 이전 릴리스 및 별도 비공개 호스트 통합 설명은 이력이다. 현재 공개 소스는 Rust 네이티브다.
+
 [English](ARCHITECTURE.md) · [README](README.ko.md)
 
 
@@ -81,7 +83,7 @@ end_hi[i]   = start_hi[i] + duration_hi[i]
 
 ### Rust 계산 코어 (v0.5.0)
 
-Ballistic의 관측 재생, DAG 시간 구간, 스케줄링, 완전탐색, 잔여 용량, 예측 보정은 Rust 라이브러리의 동일 구현을 사용한다. 단독 CLI는 Python 없이 실행된다. 기존 Python API는 타입과 ctypes 연결부만 유지하며 계산 대체 경로는 없다. 실제 실행 권한과 원장 검증은 호스트 책임이다. [이관 검증](docs/ballistic-rust-migration.md)
+Ballistic의 관측 재생, DAG 시간 구간, 스케줄링, 완전탐색, 잔여 용량, 예측 보정은 Rust 라이브러리의 동일 구현을 사용한다. 단독 CLI는 Python 없이 실행된다. 공개 Rust API, JSON CLI 및 C ABI를 직접 사용한다. v0.22.0에서 기존 Python 연결부를 제거했다. 실제 실행 권한과 원장 검증은 호스트 책임이다. [이관 검증](docs/ballistic-rust-migration.md)
 
 
 ### 제어 및 실패 경로

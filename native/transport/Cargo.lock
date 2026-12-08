@@ -58,7 +58,9 @@ name = "boiled-transport"
 version = "0.17.0"
 dependencies = [
  "boiled-evidence",
+ "rustls",
  "serde_json",
+ "tempfile",
  "ureq",
 ]
 

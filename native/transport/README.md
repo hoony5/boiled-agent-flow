@@ -17,11 +17,11 @@ This library is network-capable. It does not approve, reserve or settle any cost
 
 TLS uses rustls and the pinned WebPKI public roots; certificate verification is not disabled. Automatic redirects and application-level retries are disabled. The library creates a fresh HTTP agent per call (no pooled retry). Only an explicit unambiguous HTTP 400 reasoning-effort rejection gets the special unsupported-effort code. The fused SSE error envelope does not return response error messages, bodies or credential bytes. SSE enforces a 10,000,000-byte data-frame limit and a corresponding bounded physical line, rejects duplicate JSON fields and invalid or repeated completion, and cannot hide terminal failures by sequence deduplication. Only fixed error categories and operational metadata leave the summary. The final response requires host-side validation. A connection failure can mean an uncertain remote outcome; do not infer that no charge occurred or retry automatically.
 
-The direct transport explicitly does not use proxies. The integrated Python host checks OS/environment HTTPS proxy settings and custom SSL_CERT_FILE/SSL_CERT_DIR overrides, and fails closed when these require unverified behavior. Other OS trust stores, proxy/TLS interception and live service connectivity are not validated by this release. A positive timeout bounds the network operation; a host deadline is checked before and after the call. This is not a distributed exactly-once guarantee.
+The direct transport explicitly does not use proxies. Hosts must reject unsupported proxy or custom trust requirements rather than silently weaken authorization. Other OS trust stores, proxy/TLS interception and live service connectivity are not validated by this release. A positive timeout bounds the network operation; a host deadline is checked before and after the call. This is not a distributed exactly-once guarantee.
 
 ## Local tests
 
-After building the four crates, run the Python regression suite from the checkout. The transport tests use a local ThreadingHTTPServer and no real keys. See [migration evidence](../../docs/http-rust-migration.md) for loopback comparisons and the separate self-signed TLS rejection experiment. HTTP dependencies are pinned by this crate's Cargo.lock.
+Run cargo test --locked --manifest-path native/transport/Cargo.toml. Native loopback fixtures use Rust TCP and Rustls; ephemeral TLS certificates require OpenSSL CLI. No real keys or provider calls. See [migration evidence](../../docs/http-rust-migration.md) for loopback comparisons and the separate self-signed TLS rejection experiment. HTTP dependencies are pinned by this crate's Cargo.lock.
 
 ## Scoped streaming ABI (v0.15.0)
 
@@ -42,7 +42,7 @@ The metadata JSON contains method, path, optional content_type, accept and clien
 - transport_read(handle,buffer,length) writes into a caller-owned writable span of at most 65,536 bytes. Return value is bytes read, zero for EOF or -1 on error. The caller must serialize operations on each handle. Separate handles can be read independently. Never use a closed handle.
 - transport_close(handle) releases the registered reader (idempotent on an already removed handle). Always close on success, failure or early exit. No implicit resend occurs after a read failure.
 
-The Python compatibility reader uses a bounded BufferedReader, not a complete response JSON copy. The host retains its existing Batch download limits and exclusive writes, Astra stream/line limits, client request IDs and preterminal response-ID observations, and GET-only recovery. The raw interface deliberately exposes untrusted body bytes to the host rather than enforcing model semantics. It has no general URL, proxy or custom-CA support and does not grant authorization. See [v0.15.0 evidence](../../docs/http-stream-rust-migration.md).
+Native Rust StreamingResponse owns its body and implements std::io::Read with bounded chunks. The host retains its existing Batch download limits and exclusive writes, Astra stream/line limits, client request IDs and preterminal response-ID observations, and GET-only recovery. The raw interface deliberately exposes untrusted body bytes to the host rather than enforcing model semantics. It has no general URL, proxy or custom-CA support and does not grant authorization. See [v0.15.0 evidence](../../docs/http-stream-rust-migration.md).
 
 ## Additional scoped adapters (v0.16.0)
 
@@ -59,3 +59,7 @@ These are distinct from the ordinary Responses streaming API; its allowlist stil
 - All four use the existing process-local response reader and close ABI. Positive timeout (up to 30 seconds) is mandatory. Status/content-type/body are untrusted; the host retains the 4 KiB AuthServer and 1 MiB admin response budgets and closes handles on failure.
 
 Both read-only transport paths ignore ambient proxies and forbid redirects. AuthServer requests include Cache-Control: no-store. The host blocks explicit unverified CA overrides. Credentials stay borrowed for the native call and are not returned in errors. TLS trust-store changes and live service access are not verified here. The native transfer is not a proof that the remote service authorized a session or that a cost report is an invoice.
+
+## Native Rust API (v0.22.0)
+
+open_response, fixture_response, admin_response and auth_response return owned StreamingResponse values. read_chunk reads into caller buffers up to 65536 bytes. Dropping the response closes the body. The existing C ABI uses the same implementation and explicit close semantics.

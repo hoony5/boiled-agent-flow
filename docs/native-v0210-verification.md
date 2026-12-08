@@ -35,7 +35,9 @@ The combined four DLL sizes were 13,025,792 bytes before and 13,038,080 bytes af
 
 Raw measurements: [six scenarios](native-v0210-measurement.json), [joined-DAG recheck](native-v0210-joined-recheck.json).
 
-## Reproduction
+## Historical reproduction (v0.21.0)
+
+Check out [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0) first. These historical commands do not apply to the Rust-only public v0.22.0 source tree.
 
 Build both source revisions in release mode. Prepare the baseline directory with its `src/` and the four release native libraries at its root. From the candidate repository, run:
 

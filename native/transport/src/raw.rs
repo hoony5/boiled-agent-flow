@@ -152,41 +152,74 @@ fn send(
         .map_err(|_| if expired(end) { LIMIT } else { NETWORK })?;
     Ok((response, end))
 }
-struct Reader {
+/// An owned streaming response. Dropping it closes the response body; no
+/// process-global handle or foreign-language adapter is required.
+pub struct StreamingResponse {
+    pub status: u16,
+    pub content_type: Option<String>,
+    pub request_id: Option<String>,
     body: ureq::BodyReader<'static>,
     end: Option<Instant>,
 }
-type Handle = Arc<Mutex<Reader>>;
+impl StreamingResponse {
+    fn new(response: Response<Body>, end: Option<Instant>) -> Self {
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        };
+        Self {
+            status: response.status().as_u16(),
+            content_type: header("content-type"),
+            request_id: header("x-request-id"),
+            body: response.into_body().into_reader(),
+            end,
+        }
+    }
+
+    /// Read at most 64 KiB. Errors never expose response bytes or credentials.
+    pub fn read_chunk(&mut self, buf: &mut [u8]) -> Result<usize> {
+        require(buf.len() <= 65536, "invalid_transport_buffer")?;
+        require(!expired(self.end), LIMIT)?;
+        let n = self.body.read(buf).map_err(|_| NETWORK)?;
+        require(!expired(self.end), LIMIT)?;
+        Ok(n)
+    }
+}
+impl Read for StreamingResponse {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let len = buf.len().min(65536);
+        self.read_chunk(&mut buf[..len])
+            .map_err(std::io::Error::other)
+    }
+}
+type Handle = Arc<Mutex<StreamingResponse>>;
 static READERS: OnceLock<Mutex<BTreeMap<u64, Handle>>> = OnceLock::new();
 static NEXT: AtomicU64 = AtomicU64::new(1);
 fn readers() -> &'static Mutex<BTreeMap<u64, Handle>> {
     READERS.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
-fn register(response: Response<Body>, end: Option<Instant>) -> Result<Value> {
-    let status = response.status().as_u16();
-    let header = |name: &str| {
-        response
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
-    };
-    let content = header("content-type");
-    let request_id = header("x-request-id");
+pub(crate) fn register(reader: StreamingResponse) -> Result<Value> {
+    let status = reader.status;
+    let content = reader.content_type.clone();
+    let request_id = reader.request_id.clone();
     let key = NEXT
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .map_err(|_| "transport_handle_exhausted")?;
-    let reader = Reader {
-        body: response.into_body().into_reader(),
-        end,
-    };
     readers()
         .lock()
         .map_err(|_| "transport_registry_error")?
         .insert(key, Arc::new(Mutex::new(reader)));
     Ok(json!({"handle":key,"status":status,"content_type":content,"request_id":request_id}))
 }
-pub(crate) fn authority_get(url: &str, key: &str, ms: u64, no_store: bool) -> Result<Value> {
+pub(crate) fn authority_get(
+    url: &str,
+    key: &str,
+    ms: u64,
+    no_store: bool,
+) -> Result<StreamingResponse> {
     authority_get_with_tls(url, key, ms, no_store, ureq::tls::TlsConfig::default())
 }
 pub(crate) fn authority_get_with_tls(
@@ -195,7 +228,7 @@ pub(crate) fn authority_get_with_tls(
     ms: u64,
     no_store: bool,
     tls: ureq::tls::TlsConfig,
-) -> Result<Value> {
+) -> Result<StreamingResponse> {
     require(ms > 0 && ms <= 30_000, "invalid_authority_timeout")?;
     let m = Metadata {
         method: "GET",
@@ -206,9 +239,15 @@ pub(crate) fn authority_get_with_tls(
         cache_control: no_store.then_some("no-store"),
     };
     let (response, end) = send(url, &m, key, b"", ms, tls)?;
-    register(response, end)
+    Ok(StreamingResponse::new(response, end))
 }
-fn open(raw: &[u8], body: &[u8], key: &str, ms: u64, fixture: Option<u16>) -> Result<Value> {
+fn open(
+    raw: &[u8],
+    body: &[u8],
+    key: &str,
+    ms: u64,
+    fixture: Option<u16>,
+) -> Result<StreamingResponse> {
     let v = strict_json::object(raw)?;
     let m = metadata(&v)?;
     let origin = match fixture {
@@ -224,7 +263,31 @@ fn open(raw: &[u8], body: &[u8], key: &str, ms: u64, fixture: Option<u16>) -> Re
         ms,
         ureq::tls::TlsConfig::default(),
     )?;
-    register(response, end)
+    Ok(StreamingResponse::new(response, end))
+}
+/// The caller authorizes the exact request and supplies its credential.
+pub fn open_response(
+    metadata_json: &[u8],
+    body: &[u8],
+    key: &str,
+    timeout_ms: u64,
+) -> Result<StreamingResponse> {
+    open(metadata_json, body, key, timeout_ms, None)
+}
+/// A literal loopback HTTP fixture uses a fixed dummy credential only.
+pub fn fixture_response(
+    metadata_json: &[u8],
+    body: &[u8],
+    port: u16,
+    timeout_ms: u64,
+) -> Result<StreamingResponse> {
+    open(
+        metadata_json,
+        body,
+        "local-fixture-only",
+        timeout_ms,
+        Some(port),
+    )
 }
 fn close(handle: u64) -> Result<()> {
     readers()
@@ -241,10 +304,7 @@ fn read(handle: u64, buf: &mut [u8]) -> Result<usize> {
         .cloned()
         .ok_or("invalid_transport_handle")?;
     let mut reader = handle.lock().map_err(|_| "transport_reader_error")?;
-    require(!expired(reader.end), LIMIT)?;
-    let n = reader.body.read(buf).map_err(|_| NETWORK)?;
-    require(!expired(reader.end), LIMIT)?;
-    Ok(n)
+    reader.read_chunk(buf)
 }
 /// # Safety
 /// Borrowed metadata/body/key spans must be readable until return.
@@ -269,6 +329,7 @@ pub unsafe extern "C" fn transport_open(
             ms,
             None,
         )
+        .and_then(register)
     }))
 }
 /// # Safety
@@ -290,6 +351,7 @@ pub unsafe extern "C" fn transport_open_fixture(
             ms,
             Some(port),
         )
+        .and_then(register)
     }))
 }
 /// # Safety

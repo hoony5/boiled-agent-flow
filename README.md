@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.21.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0210).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.22.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0220).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.21.0)
+## Public scope (v0.22.0)
 
 v0.21.0 adds exact dispatch fast paths for unique-path DAGs, lower-copy artifact snapshots, empirical interval candidates evaluated against held-out observations, and hardened SSE terminal handling. General DAG dispatch still counts distinct descendants exactly. These are provider-independent computations and verification primitives, not execution authorization or demonstrated model quality. See [release verification and measurement](docs/native-v0210-verification.md).
 
@@ -98,16 +98,16 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 | Component | Purpose |
 |---|---|
-| `agent_flow_core.dependency_graph` | Validate task identities, dependency references and acyclicity. |
-| `agent_flow_core.ballistic_trajectory` | Deterministic observation replay, conditional remaining windows and observed duration coverage. |
-| `agent_flow_core.ballistic_capacity` | Fixed-lane scheduling under a supplied worker capacity. |
-| `agent_flow_core.ballistic_calibration` | Training/holdout interval adjustment and coverage. |
-| `agent_flow_core.queue_relay_fencing` | Cooperative, single-host dispatch generation and stale actor checks; the host owns atomic claims and authentication. |
-| `agent_flow_core.run_artifact` | Read a bounded artifact and return its byte count and SHA-256 receipt. |
-| `agent_flow_core.local_declarative_qa` | Compare actual files with a pinned, separately held declarative rubric. |
-| `agent_flow_core.local_test_report_qa` | Parse pinned JUnit/TRX reports and require the exact acceptance case IDs. |
-| `agent_flow_core.local_paired_scorecard` | Compare matched trials with pinned evidence; report outcomes, latency and reported usage/cost. Unknown observations remain unknown. |
-| `evidence_rag` | Index approved Markdown sources locally with SQLite FTS5 and return source-linked passages with byte/line evidence. |
+| `evidence: graph` | Validate task identities, dependency references and acyclicity. |
+| `ballistic: trajectory` | Deterministic observation replay, conditional remaining windows and observed duration coverage. |
+| `ballistic: capacity` | Fixed-lane scheduling under a supplied worker capacity. |
+| `ballistic: calibration` | Training/holdout interval adjustment and coverage. |
+| `evidence: fencing` | Cooperative, single-host dispatch generation and stale actor checks; the host owns atomic claims and authentication. |
+| `evidence: artifact` | Read a bounded artifact and return its byte count and SHA-256 receipt. |
+| `evidence: qa` | Compare actual files with a pinned, separately held declarative rubric. |
+| `evidence: reports` | Parse pinned JUnit/TRX reports and require the exact acceptance case IDs. |
+| `evidence: paired` | Compare matched trials with pinned evidence; report outcomes, latency and reported usage/cost. Unknown observations remain unknown. |
+| `evidence: store / retrieval` | Index approved Markdown sources locally with SQLite FTS5 and return source-linked passages with byte/line evidence. |
 | Native skill ranking | Batch ranking over host-supplied candidate, owner and technology vocabulary. |
 | Native progress projection | Numeric objectives, readiness, AC completion and evidence waypoint rollups. |
 | Native owned I/O | Bounded reads, checked pending publication, journal rotation/append and process-held writer locks. |
@@ -119,149 +119,52 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-v0.20.0 extends the optional Windows process library with explicit environment blocks, stdin handles and verified member exit. Rebuild the process DLL for ABI 2 before using the updated host. The existing offline and transport dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+The public v0.22.0 source tree contains no Python implementation, adapter, test, example or packaging manifest. Build with Cargo, Rust 1.89+ (all crates), and the platform C toolchain for bundled native dependencies. OpenSSL CLI is required only for ephemeral TLS tests. No interpreter is required at runtime.
 
-```sh
-git clone https://github.com/hoony5/boiled-agent-flow.git
-cd boiled-agent-flow
+~~~sh
 cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo build --release --locked --manifest-path native/evidence/Cargo.toml
-# Required for transport users and the complete Python test suite:
 cargo build --release --locked --manifest-path native/transport/Cargo.toml
-# Windows process users and complete Windows regression suite:
 cargo build --release --locked --manifest-path native/process/Cargo.toml
-```
-
-See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), [Paired evaluation](skills/paired-evaluation/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
-
-For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, general Python object serialization/deserialization, raw event iteration, recovery, execution authority and other provider transports remain in the host. The optional native transport handles approved Responses, Batch/file operations, and separate read-only authority requests; it does not authenticate identities or authorize provider calls. Verified journal replay and owned JSON validation now run in Rust. Install from the checkout after building:
-
-```sh
-python -m pip install -e .
-```
-
-### Reproducible comparison fixture
-
-The native CLI can evaluate a pinned v1/v2 suite or generate the synthetic fixture without Python. See [native operations](native/evidence/README.md) and [paired migration measurements](docs/paired-rust-migration.md). The compatibility commands below also call Rust.
-
-```sh
-agent-flow-fixture --out local-output
-```
-
-This creates a new directory of synthetic inputs, output files, a rubric and JUnit reports, and evaluates four matched trial pairs. It never calls a model. The historical `direct` and `agent_flow` arm names are comparison labels, not agent counts. To test one vs. many agents, run both strategies under equivalent conditions and record actual evidence for each arm. The fixture's outcomes and usage are synthetic, not a performance benchmark.
-
-To compare your own frozen manifest:
-
-```sh
-agent-flow-compare --suite local-output/suite.json --suite-sha256 <sha256>
-```
-
-The expected SHA must come from the previously frozen manifest, not be recomputed after tampering. See [evaluation contract](docs/EVALUATION.md) for the manifest and evidence requirements.
-
-### Task dependency validation
-
-```python
-from agent_flow_core.dependency_graph import validate_dependencies
-
-validate_dependencies({
-    "plan": {"depends_on": []},
-    "implement": {"depends_on": ["plan"]},
-    "verify": {"depends_on": ["implement"]},
-})
-```
-
-### Evidence retrieval
-
-```python
-from pathlib import Path
-from evidence_rag import EvidenceIndex, sha
-
-docs = Path("docs").resolve()
-source = docs / "EVALUATION.md"
-index = EvidenceIndex("local-index.sqlite3", allowed_roots=[docs])
-index.rebuild([{
-    "name": "evaluation",
-    "path": str(source),
-    "sha256": sha(source.read_bytes()),
-}])
-for hit in index.search("evidence verification", budget_bytes=8000)["hits"]:
-    print(hit["source_path"], hit["start_line"], hit["content_sha256"])
-```
-
-This retrieves source evidence, not an AI-generated answer. Apply the host's authorization before using retrieved data. The index is derived data; no database file or private source corpus is shipped.
-
-## Executable trajectory example
-
-Integer milliseconds; the host supplies validated status observations. Immediate activation/dispatch and declared first-start-to-acceptance durations are assumptions, not guaranteed ETAs.
-
-~~~python
-from agent_flow_core.ballistic_trajectory import Bounds, Task, Replay, project
-
-tasks = {"a": Task(Bounds(2000, 3000)),
-         "b": Task(Bounds(3000, 5000)),
-         "join": Task(Bounds(1000, 2000), ("a", "b"))}
-replay = Replay(tasks)
-ready = {"status": "ready", "attempts": 0, "enabled": True}
-replay.consume(1, 0, {tid: ready for tid in tasks})
-print(project(tasks, replay)["conditional_remaining_ms"])
-# {'lower': 4000, 'upper': 7000}
-print(project(tasks, replay, serialization_edges=(("a", "b"),))["conditional_remaining_ms"])
-# {'lower': 6000, 'upper': 10000}
-replay.consume(2, 0, {"a": {"status": "running", "attempts": 1, "enabled": True}})
-print(project(tasks, replay, as_of_ms=3000)["conditional_remaining_ms"])
-# upper is None: the observed running task reached its declared upper bound.
 ~~~
 
-The host still owns authenticated journals, fencing, and collision control. A hold, review wait, or interrupted attempt has an unknown upper duration. Coverage is descriptive over comparable completed first attempts, not calibrated confidence.
+### Native CLI
 
-## Resource-bounded trajectory and calibration
+Run the built binaries from the repository root (append .exe on Windows). The named commands replace the former console scripts. JSON stdin remains supported. Create the database parent directory first.
 
-`ballistic_capacity.schedule(tasks, max_workers, serialization_edges=...)` compares deterministic topological, critical-tail and serial-fallback lane plans. A lane is a sequential reservation; fixed dependency and conflict-serialization edges are never removed. Conditional windows account for these lane edges, not unlimited concurrency. The selected candidate minimizes the finite upper bound among the compared heuristics (then lower bound); global optimality is not proven. Holds and unknown durations stay unbounded. The host must provide all other resource/permission constraints and perform actual dispatch separately.
+~~~sh
+native/evidence/target/release/boiled-evidence --help
+native/evidence/target/release/boiled-evidence rag build --db local-output/index.sqlite3 --root skills --source skills/ballistic/SKILL.md
+native/evidence/target/release/boiled-evidence rag search --db local-output/index.sqlite3 --root skills --query "Ballistic execution"
+native/evidence/target/release/boiled-evidence rag verify --db local-output/index.sqlite3 --root skills
+native/evidence/target/release/boiled-evidence fixture --out local-fixture
+native/evidence/target/release/boiled-evidence compare --suite local-fixture/suite.json --suite-sha256 EXPECTED_SHA256
+~~~
 
-```python
-from agent_flow_core.ballistic_capacity import compare
-result = compare(tasks, 2)  # tasks from the trajectory example
-print(result["serial"]["selected"]["window_ms"])
-print(result["scaled"]["selected"]["window_ms"])
-```
+Obtain the expected suite SHA-256 from a trusted receipt, not an untrusted replacement. Fixture evaluation is synthetic and local.
 
-`ballistic_calibration.fit(training, holdout, cohort=...)` widens declared intervals only by residuals observed in the training set. It rejects conflicting duplicate samples, mixed cohorts, and reused Run/source identities across partitions. At least two distinct training Run IDs and one held-out sample are required. Held-out coverage, out-of-range error, and correction are reported separately; neither statistical independence nor confidence is inferred. Use comparable workloads, environment, timing basis and provider policy. The host validates source evidence; no automatic plan change occurs.
+### Native contracts and verification
 
-The [local CPU fixture](examples/ballistic_workload.py) executes the same deterministic work under one and four worker lanes with an output oracle independent of the schedule. It uses a pilot, three training trials, and three holdout trials per arm. See [measured fixture results](docs/ballistic-workload-measurement.md). It is not a live LLM benchmark.
+- [Ballistic](native/ballistic/README.md): graph windows, replay, scheduling, remaining capacity, calibration.
+- [Evidence](native/evidence/README.md): graph validation, receipts, QA, journals, provider policy, SQLite retrieval.
+- [Transport](native/transport/README.md): owned Rust streaming, scoped HTTP and TLS authority.
+- [Process](native/process/README.md): Windows owned Job lifecycle; other platforms reject unsupported operations.
 
-
-
-## Bounded optimality and mid-flight correction (v0.8.0)
-
-`ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)` augments the heuristic lane schedule with a bounded exact search. The objective is the makespan at the declared upper durations, with homogeneous non-preemptive worker lanes and fixed precedence/conflict edges. The lower bound is the maximum of the critical path and total work divided by capacity (rounded up). A matching bound or exhaustive search certifies optimality for that model; a node-budget cutoff reports the remaining lower/upper objective gap. At most nine tasks are enumerated and the node budget is capped at 50,000. Unknown durations never yield a finite optimality claim.
-
-```python
-from agent_flow_core.ballistic_capacity import optimize
-from agent_flow_core.ballistic_remaining import remaining
-plan = optimize(tasks, 2)
-print(plan["optimization"])
-# With the verified observations replay from the trajectory example:
-current = remaining(tasks, replay, 2)
-print(current["status"], current["selected"])
-```
-
-`remaining` removes host-verified completed tasks, reserves a distinct lane for every recorded running task, and recomputes the pending windows from the same observed projection. An assumed capacity below the running count, unresolved paused/blocked/submitted/rework status, or an active task conflicting with the frozen graph blocks a finite-lane recommendation. This is read-only planning, not a process probe or live reassignment. The host supplies accurate occupancy and any additional resource constraints.
-
-`ballistic_calibration.fit_ranked(..., target_per_mille=900)` uses one maximum residual per distinct training Run ID and order statistic ceil((n+1)*target/1000). A 900 target needs at least nine distinct training IDs; if the rank is unsupported or there is no holdout, no finite correction is returned. It reports held-out coverage, outside error, and total interval width. Exchangeability and future coverage are not established by this code.
-
-See the [interleaved CPU fixture](examples/ballistic_ranked_workload.py) and [actual measurement](docs/ballistic-ranked-measurement.md) for 12 training and eight held-out trials per arm. This is not a live-model comparison.
-
-
-
-## Verification
-
-```sh
-cargo test --locked --manifest-path native/ballistic/Cargo.toml
+~~~sh
+cargo test --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo test --release --locked --manifest-path native/evidence/Cargo.toml
-python -B -m unittest discover -s tests -v
-```
+cargo test --release --locked --manifest-path native/transport/Cargo.toml
+cargo test --release --locked --manifest-path native/process/Cargo.toml
+~~~
 
-See [security boundaries](SECURITY.md). The local tests and synthetic benchmark do not establish real-model E2E parity or independent product certification.
+Native CPU execution examples (not model comparisons):
+
+~~~sh
+cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload
+cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload -- --ranked
+~~~
+
+See [migration verification](docs/native-v0220-verification.md). Removal of Python imports and console scripts is an intentional source-API break. Earlier implementations and measurements remain at [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0). The private host is outside this migration.
 
 ## License
 

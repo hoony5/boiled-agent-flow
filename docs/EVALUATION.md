@@ -1,6 +1,6 @@
 # Frozen paired evaluation
 
-Use `agent-flow-fixture --out local-output` to generate a complete inspectable `agent-flow-local-paired-scorecard.v2` example. Every report, input, rubric, and output in the fixture is an actual local file. All observations are synthetic.
+Use `boiled-evidence fixture --out local-output` to generate a complete inspectable `agent-flow-local-paired-scorecard.v2` example. Every report, input, rubric, and output in the fixture is an actual local file. All observations are synthetic.
 
 For an empirical comparison, prepare the same inputs and acceptance case IDs for both arms, freeze the environment and rubric, and use different workspaces and reports for each trial. The two historical arm identifiers are `direct` and `agent_flow`; use them consistently to represent your two execution strategies. The comparator does not execute the strategies.
 

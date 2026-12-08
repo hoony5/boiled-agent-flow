@@ -21,6 +21,7 @@ sha2 = "=0.10.9"
 
 [dev-dependencies]
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+ring = "=0.17.14"
 
 [profile.release]
 lto = "thin"

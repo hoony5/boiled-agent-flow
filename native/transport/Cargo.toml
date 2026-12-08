@@ -15,6 +15,10 @@ boiled-evidence = { path = "../evidence" }
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision", "float_roundtrip"] }
 
+[dev-dependencies]
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+tempfile = "=3.27.0"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.22.0 — Rust-only public distribution
+
+- Remove all 58 tracked Python source, adapter, test and example files and Python packaging; retain historical tags.
+- Add native RAG, fixture and paired comparison CLI commands; retain JSON stdin and C ABI contracts.
+- Expose owned Rust streaming and custom retrieval APIs; port TCP/TLS, Windows Job, CLI and byte-contract tests.
+- Provide native CPU and comparison examples. Python imports and console scripts are intentionally discontinued.
+
+
 ## 0.21.0
 
 - Compute exact dispatch priority in linear traversal for unique-predecessor or unique-successor DAGs; preserve bounded bitset and sparse distinct-reachability fallbacks.

@@ -1,6 +1,7 @@
 //! Offline evidence and local QA. No models or arbitrary command execution.
 pub mod adaptive;
 pub mod artifact;
+pub mod cli;
 pub mod common;
 pub mod dispatch;
 pub mod fencing;

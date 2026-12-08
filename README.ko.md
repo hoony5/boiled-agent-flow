@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.21.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0210)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.22.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0220)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,7 +90,7 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.21.0)
+## 공개 범위 (v0.22.0)
 
 v0.21.0은 단일 선행 또는 단일 후속 구조 DAG의 정확한 우선순위 계산, 복사를 줄인 산출물 스냅샷, 독립 홀드아웃으로 평가하는 경험적 구간 후보, SSE 종료 검증을 제공한다. 일반 DAG도 중복 후손을 제외한 정확한 결과를 유지한다. 이는 공급자 독립적 계산 및 검증 기반이며, 실행 권한이나 실제 모델 품질의 증명이 아니다. [릴리스 검증 및 실측](docs/native-v0210-verification.md)을 참고한다.
 
@@ -98,16 +98,16 @@ v0.21.0은 단일 선행 또는 단일 후속 구조 DAG의 정확한 우선순�
 
 | 구성 | 책임 |
 |---|---|
-| `agent_flow_core.dependency_graph` | 작업 ID, 의존성 참조와 순환 여부 검증 |
-| `agent_flow_core.ballistic_trajectory` | 결정론적 관측 재생·조건부 잔여 시간 구간·실측 비교 |
-| `agent_flow_core.ballistic_capacity` | 작업자 수 제약을 반영한 고정 레인 스케줄링 |
-| `agent_flow_core.ballistic_calibration` | 학습·검증 분리 예측 구간 보정 |
-| `agent_flow_core.queue_relay_fencing` | 협력적 단일 호스트의 세대 및 오래된 실행권 검사. 원자적 할당과 인증은 호스트 책임 |
-| `agent_flow_core.run_artifact` | 제한된 파일 읽기, 바이트 수 및 SHA-256 영수증 |
-| `agent_flow_core.local_declarative_qa` | 별도로 관리하는 고정 합격 기준과 실제 파일 비교 |
-| `agent_flow_core.local_test_report_qa` | SHA 고정 JUnit/TRX 및 정확한 합격 사례 ID 검사 |
-| `agent_flow_core.local_paired_scorecard` | 대응 실험의 합격 결과·지연·보고된 사용량 및 비용 비교. 미확인 값을 0으로 처리하지 않음 |
-| `evidence_rag` | SQLite FTS5 기반 원본 문서 검색 및 바이트·줄·해시 근거 확인 |
+| `evidence: graph` | 작업 ID, 의존성 참조와 순환 여부 검증 |
+| `ballistic: trajectory` | 결정론적 관측 재생·조건부 잔여 시간 구간·실측 비교 |
+| `ballistic: capacity` | 작업자 수 제약을 반영한 고정 레인 스케줄링 |
+| `ballistic: calibration` | 학습·검증 분리 예측 구간 보정 |
+| `evidence: fencing` | 협력적 단일 호스트의 세대 및 오래된 실행권 검사. 원자적 할당과 인증은 호스트 책임 |
+| `evidence: artifact` | 제한된 파일 읽기, 바이트 수 및 SHA-256 영수증 |
+| `evidence: qa` | 별도로 관리하는 고정 합격 기준과 실제 파일 비교 |
+| `evidence: reports` | SHA 고정 JUnit/TRX 및 정확한 합격 사례 ID 검사 |
+| `evidence: paired` | 대응 실험의 합격 결과·지연·보고된 사용량 및 비용 비교. 미확인 값을 0으로 처리하지 않음 |
+| `evidence: store / retrieval` | SQLite FTS5 기반 원본 문서 검색 및 바이트·줄·해시 근거 확인 |
 | Native Skill Rank | 호스트가 제공한 후보·직무·기술 어휘의 배치 랭킹 |
 | Native Progress Projection | 수치 목표·준비 상태·AC 완료율·근거 웨이포인트 집계 |
 | Native Owned I/O | 파일 소유권·제한 읽기·상태 게시·원장 회전/추가 및 OS 잠금 |
@@ -119,142 +119,52 @@ v0.21.0은 단일 선행 또는 단일 후속 구조 DAG의 정확한 우선순�
 
 ## 설치
 
-v0.20.0은 일반 Windows 워커와 Provider fixture 실행을 네이티브 Job에 연결한다. 명시적 UTF-16 환경 블록과 stdin 파이프를 보존하며, 종료 직전에 확인한 Job 멤버의 실제 핸들까지 검사한다. 기존 오프라인 및 전송 코어의 의존성은 변경하지 않는다. 실행 권한·프롬프트·원장·독립 QA는 호스트 책임이다.
+공개 v0.22.0 소스 트리에서 Python 구현·연결부·테스트·예제·패키징 설정을 제거했다. Cargo, Rust 1.89 이상(전체 크레이트 기준), 네이티브 의존성 빌드용 플랫폼 C 도구 체인을 사용한다. OpenSSL CLI는 임시 TLS 인증서 테스트에만 필요하며 실행 시 인터프리터는 필요하지 않다.
 
-```sh
-git clone https://github.com/hoony5/boiled-agent-flow.git
-cd boiled-agent-flow
+~~~sh
 cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 cargo build --release --locked --manifest-path native/transport/Cargo.toml
 cargo build --release --locked --manifest-path native/process/Cargo.toml
-```
-
-[Ballistic 스킬](skills/ballistic/SKILL.md), [Evidence RAG 스킬](skills/evidence-rag/SKILL.md), [로컬 QA 스킬](skills/local-qa/SKILL.md), [대응 실험 평가 스킬](skills/paired-evaluation/SKILL.md), [Ballistic API](native/ballistic/README.md), [Evidence API](native/evidence/README.md)를 참고한다.
-
-기존 호스트 API는 Python 3.11 이상을 사용한다. 관리형 Responses와 Batch·Probe·Astra/Solo의 HTTP 전송은 Rust가 처리하며 인증·비용 예약·파일 경계·복구·기타 전송 경로는 호스트에 남아 있다. 전체 회귀 테스트에는 전송 라이브러리 빌드도 필요하다.
-
-```sh
-python -m pip install -e .
-```
-
-## 재현 가능한 비교 예제
-
-```sh
-agent-flow-fixture --out local-output
-```
-
-신규 디렉터리에 합성 입력·산출물·평가 기준·JUnit 보고서를 생성하고 대응 실험 4쌍을 평가한다. 모델 호출은 없다. 기존 `direct`, `agent_flow` 이름은 비교군 식별자이지 에이전트 수가 아니다. 단일·다중 에이전트 비교는 두 전략을 동일 조건에서 실제 실행한 뒤 증거를 입력해야 한다. 예제의 결과는 합성 자료이며 실제 성능 수치가 아니다.
-
-```sh
-agent-flow-compare --suite local-output/suite.json --suite-sha256 <sha256>
-```
-
-SHA는 변경 후 다시 계산한 값이 아니라 사전에 고정한 명세의 해시를 사용한다. [평가 계약](docs/EVALUATION.md)을 참고한다.
-
-## 작업 의존성 검증
-
-```python
-from agent_flow_core.dependency_graph import validate_dependencies
-
-validate_dependencies({
-    "plan": {"depends_on": []},
-    "implement": {"depends_on": ["plan"]},
-    "verify": {"depends_on": ["implement"]},
-})
-```
-
-## 근거 검색
-
-```python
-from pathlib import Path
-from evidence_rag import EvidenceIndex, sha
-
-docs = Path("docs").resolve()
-source = docs / "EVALUATION.md"
-index = EvidenceIndex("local-index.sqlite3", allowed_roots=[docs])
-index.rebuild([{
-    "name": "evaluation",
-    "path": str(source),
-    "sha256": sha(source.read_bytes()),
-}])
-for hit in index.search("evidence verification", budget_bytes=8000)["hits"]:
-    print(hit["source_path"], hit["start_line"], hit["content_sha256"])
-```
-
-검색 결과는 모델이 생성한 답변이 아니라 원본에서 조회한 근거다. 활용 전에 호스트의 접근 권한을 적용해야 한다. 검색 인덱스는 재생성 가능한 파생 데이터이며 DB 파일이나 비공개 코퍼스는 배포하지 않는다.
-
-## 예측 가능한 실행 꽤적
-
-단위는 ms. 완료는 호스트 검증 상태로만 판정한다. 시간 구간은 즉시 활성화·배정과 선언 소요 시간을 가정하며 보장이 아니다.
-
-~~~python
-from agent_flow_core.ballistic_trajectory import Bounds, Task, Replay, project
-
-tasks = {"a": Task(Bounds(2000, 3000)),
-         "b": Task(Bounds(3000, 5000)),
-         "join": Task(Bounds(1000, 2000), ("a", "b"))}
-replay = Replay(tasks)
-ready = {"status": "ready", "attempts": 0, "enabled": True}
-replay.consume(1, 0, {tid: ready for tid in tasks})
-print(project(tasks, replay)["conditional_remaining_ms"])
-# {'lower': 4000, 'upper': 7000}
-print(project(tasks, replay, serialization_edges=(("a", "b"),))["conditional_remaining_ms"])
-# {'lower': 6000, 'upper': 10000}
-replay.consume(2, 0, {"a": {"status": "running", "attempts": 1, "enabled": True}})
-print(project(tasks, replay, as_of_ms=3000)["conditional_remaining_ms"])
-# upper is None: the observed running task reached its declared upper bound.
 ~~~
 
-인증된 원장·실행권·충돌 관제는 호스트 책임이다. 보류·재작업·검수 대기의 시간 상한은 미확인으로 둔다. 실측 비교는 비교 가능한 최초 시도 완료 표본만 집계하며 통계적 신뢰를 입증하지 않는다.
+### 네이티브 CLI
 
-## 자원 제약 궤적 및 예측 보정
+저장소 루트에서 실행 파일을 호출한다(Windows는 .exe 추가). 기존 콘솔 명령을 대체하며 JSON stdin 계약은 유지한다. DB 상위 디렉터리를 먼저 생성한다.
 
-`ballistic_capacity.schedule(tasks, max_workers, serialization_edges=...)`는 위상 순서·임계 경로 우선·순차 실행 후보의 고정 레인 계획을 비교한다. 레인은 순차 실행 예약이며 기존 의존성 및 충돌 직렬화 간선을 제거하지 않는다. 작업자 수가 제한된 조건부 시간 구간을 계산하고, 비교한 후보 중 유한 상한을 우선해 선택한다. 전역 최적해라는 보장은 없다. 보류·미확인 시간의 상한은 미확인이다. 기타 자원·권한·실제 실행은 호스트 책임이다.
+~~~sh
+native/evidence/target/release/boiled-evidence --help
+native/evidence/target/release/boiled-evidence rag build --db local-output/index.sqlite3 --root skills --source skills/ballistic/SKILL.md
+native/evidence/target/release/boiled-evidence rag search --db local-output/index.sqlite3 --root skills --query "Ballistic execution"
+native/evidence/target/release/boiled-evidence rag verify --db local-output/index.sqlite3 --root skills
+native/evidence/target/release/boiled-evidence fixture --out local-fixture
+native/evidence/target/release/boiled-evidence compare --suite local-fixture/suite.json --suite-sha256 EXPECTED_SHA256
+~~~
 
-```python
-from agent_flow_core.ballistic_capacity import compare
-result = compare(tasks, 2)  # 앞선 궤적 예제의 tasks
-print(result["serial"]["selected"]["window_ms"])
-print(result["scaled"]["selected"]["window_ms"])
-```
+비교용 SHA-256은 신뢰할 수 있는 별도 영수증에서 얻는다. 예제는 로컬 합성 평가이며 모델 호출은 없다.
 
-`ballistic_calibration.fit(training, holdout, cohort=...)`는 학습 표본의 실제 편차만으로 선언 시간 구간을 확장한다. 중복 충돌·코호트 불일치·학습과 검증 간 Run/근거 재사용을 거부한다. 서로 다른 학습 Run ID 2개 이상 및 검증 표본이 필요하다. 보정값·별도 검증 표본의 구간 적중과 오차를 보고하며 통계적 독립성이나 신뢰수준을 추정하지 않는다. 호스트는 업무·환경·시간 측정 기준·공급자 정책의 비교 가능성과 근거를 검증해야 하며 계획을 자동 변경하지 않는다.
+### 네이티브 계약과 검증
 
-[로컬 CPU 실측 예제](examples/ballistic_workload.py)는 동일한 작업을 1개와 4개 레인으로 실제 수행하고 스케줄과 독립적인 산출물 오라클로 검사한다. 비교군별 파일럿 1회·학습 3회·홀드아웃 3회. [실측 결과](docs/ballistic-workload-measurement.md)를 참고한다. 실모델 비교는 아니다.
+- [Ballistic](native/ballistic/README.md): DAG 시간 구간, 관측 재생, 스케줄링, 잔여 용량, 예측 보정.
+- [Evidence](native/evidence/README.md): 의존성 검증, 증거 영수증, QA, 원장, 공급자 정책, SQLite 검색.
+- [Transport](native/transport/README.md): 소유권 기반 스트리밍, 제한 HTTP 경로 및 TLS 권한 경계.
+- [Process](native/process/README.md): Windows 소유 Job 수명 관리. 다른 플랫폼은 지원하지 않는 요청을 거부한다.
 
-
-
-## 제한된 최적성 검증과 실행 중 궤적 보정 (v0.8.0)
-
-`ballistic_capacity.optimize(tasks, max_workers, node_budget=20000)`는 휴리스틱 레인 계획에 제한된 완전탐색을 추가한다. 목적함수는 동일한 비선점형 작업자 레인, 고정 선행·충돌 직렬화 간선, 선언 소요 시간 상한을 가정한 완료 시간이다. 하한은 임계 경로와 전체 작업량/용량(올림)의 최댓값이다. 하한 일치 또는 탐색 완전 종료 시 해당 모델의 최적성을 확인한다. 탐색 예산 소진 시 하한·상한의 차이를 보고한다. 최대 9개 작업, 최대 50,000 탐색 노드로 제한한다. 미확인 시간에는 유한 최적성을 주장하지 않는다.
-
-```python
-from agent_flow_core.ballistic_capacity import optimize
-from agent_flow_core.ballistic_remaining import remaining
-plan = optimize(tasks, 2)
-print(plan["optimization"])
-current = remaining(tasks, replay, 2)
-print(current["status"], current["selected"])
-```
-
-`remaining`은 호스트 검증 완료 작업을 제외하고, 실행 중으로 기록된 작업마다 레인을 예약한 뒤 관측된 잔여 시간을 다시 계산한다. 가정 용량보다 많은 실행 기록, 일시정지·보류·제출·재작업 점유 미확인, 고정 그래프와 실행 상태의 충돌은 계획을 보류한다. 읽기 전용 계획이며 실제 프로세스 조회나 재할당이 아니다. 실제 점유와 추가 자원 제약은 호스트 책임이다.
-
-`ballistic_calibration.fit_ranked(..., target_per_mille=900)`는 학습 Run별 최대 잔차와 순위 ceil((n+1)*target/1000)을 사용한다. 900 목표에는 서로 다른 학습 Run ID 최소 9개가 필요하며, 순위를 지원할 표본이 부족하거나 검증 표본이 없으면 유한 보정값을 반환하지 않는다. 검증 표본 적중·범위 밖 오차·구간 폭을 함께 보고한다. 교환가능성과 미래 적중률은 검증되지 않았다.
-
-[교차 실행 CPU 예제](examples/ballistic_ranked_workload.py)와 [실측 결과](docs/ballistic-ranked-measurement.md)에서 비교군별 학습 12회와 홀드아웃 8회를 확인할 수 있다. 실모델 성능 비교는 아니다.
-
-
-
-## 검증
-
-```sh
-cargo test --locked --manifest-path native/ballistic/Cargo.toml
+~~~sh
+cargo test --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo test --release --locked --manifest-path native/evidence/Cargo.toml
-python -B -m unittest discover -s tests -v
-```
+cargo test --release --locked --manifest-path native/transport/Cargo.toml
+cargo test --release --locked --manifest-path native/process/Cargo.toml
+~~~
 
-[보안 경계](SECURITY.md). 로컬 테스트 및 합성 비교 결과는 실모델 E2E 동등성이나 독립적인 제품 합격 판정을 입증하지 않는다.
+네이티브 CPU 실측 예제(LLM 비교 아님):
+
+~~~sh
+cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload
+cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload -- --ranked
+~~~
+
+[이관 검증](docs/native-v0220-verification.md)을 참고한다. Python import API 및 콘솔 스크립트 제거는 의도적인 호환성 변경이다. 이전 구현과 실측은 [v0.21.0 태그](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0)에 보존한다. 비공개 호스트는 이번 이관 범위가 아니다.
 
 ## 라이선스
 

@@ -2,7 +2,7 @@
 //! identity/billing authority. Only the host may choose the trusted Auth URL.
 use crate::{bytes, raw, reply};
 use boiled_evidence_core::common::{require, Result};
-use serde_json::Value;
+use raw::StreamingResponse;
 use std::{collections::BTreeSet, ffi::c_char};
 use ureq::http::Uri;
 const ADMIN: &str = "https://api.openai.com";
@@ -85,7 +85,7 @@ fn bearer(key: &str, max: usize) -> Result<()> {
         "invalid_authority_credential",
     )
 }
-fn admin(path: &str, key: &str, ms: u64, fixture: Option<u16>) -> Result<Value> {
+fn admin(path: &str, key: &str, ms: u64, fixture: Option<u16>) -> Result<StreamingResponse> {
     admin_path(path)?;
     bearer(key, 1024)?;
     let base = match fixture {
@@ -94,6 +94,13 @@ fn admin(path: &str, key: &str, ms: u64, fixture: Option<u16>) -> Result<Value> 
         None => ADMIN.into(),
     };
     raw::authority_get(&format!("{base}{path}"), key, ms, false)
+}
+/// A separate read-only admin route, authorized by the host.
+pub fn admin_response(path: &str, key: &str, timeout_ms: u64) -> Result<StreamingResponse> {
+    admin(path, key, timeout_ms, None)
+}
+pub fn admin_fixture_response(path: &str, port: u16, timeout_ms: u64) -> Result<StreamingResponse> {
+    admin(path, "local-fixture-only", timeout_ms, Some(port))
 }
 fn auth_url(url: &str, pin: &str, allow_http: bool) -> Result<String> {
     require(url == pin && ascii_url(url), "invalid_auth_authority_pin")?;
@@ -155,7 +162,15 @@ fn authority_port(authority: &str, host: &str) -> Result<Option<u16>> {
     require(value > 0, "invalid_auth_authority_url")?;
     Ok(Some(value))
 }
-fn auth(url: &str, pin: &str, key: &str, ms: u64, allow_http: bool) -> Result<Value> {
+/// Pin must be derived from trusted host configuration. HTTP is synthetic
+/// loopback only and must be explicitly enabled.
+pub fn auth_response(
+    url: &str,
+    pin: &str,
+    key: &str,
+    ms: u64,
+    allow_http: bool,
+) -> Result<StreamingResponse> {
     let url = auth_url(url, pin, allow_http)?;
     bearer(key, 8192)?;
     raw::authority_get(&url, key, ms, true)
@@ -180,6 +195,18 @@ fn fixture_tls_config(url: &str, pin: &str, ca: &[u8]) -> Result<ureq::tls::TlsC
         .root_certs(RootCerts::Specific(std::sync::Arc::new(vec![cert])))
         .build())
 }
+/// Per-call test trust, literal loopback only; never mutates production roots.
+pub fn auth_tls_fixture_response(
+    url: &str,
+    pin: &str,
+    key: &str,
+    ca: &[u8],
+    ms: u64,
+) -> Result<StreamingResponse> {
+    let tls = fixture_tls_config(url, pin, ca)?;
+    bearer(key, 8192)?;
+    raw::authority_get_with_tls(url, key, ms, true, tls)
+}
 
 /// # Safety
 /// Borrowed readable spans, synchronous call. Explicit test CA is scoped to a
@@ -201,9 +228,8 @@ pub unsafe extern "C" fn transport_auth_tls_fixture(
         let url = unsafe { str_span(url, ul) }?;
         let pin = unsafe { str_span(pin, pl) }?;
         let key = unsafe { str_span(key, kl) }?;
-        let tls = fixture_tls_config(url, pin, unsafe { bytes(ca, cl) }?)?;
-        bearer(key, 8192)?;
-        raw::authority_get_with_tls(url, key, ms, true, tls)
+        auth_tls_fixture_response(url, pin, key, unsafe { bytes(ca, cl) }?, ms)
+            .and_then(raw::register)
     }))
 }
 unsafe fn str_span<'a>(ptr: *const u8, len: usize) -> Result<&'a str> {
@@ -221,12 +247,12 @@ pub unsafe extern "C" fn transport_admin_open(
     ms: u64,
 ) -> *mut c_char {
     reply(std::panic::catch_unwind(|| {
-        admin(
+        admin_response(
             unsafe { str_span(path, pl) }?,
             unsafe { str_span(key, kl) }?,
             ms,
-            None,
         )
+        .and_then(raw::register)
     }))
 }
 /// # Safety
@@ -239,12 +265,7 @@ pub unsafe extern "C" fn transport_admin_fixture(
     ms: u64,
 ) -> *mut c_char {
     reply(std::panic::catch_unwind(|| {
-        admin(
-            unsafe { str_span(path, pl) }?,
-            "local-fixture-only",
-            ms,
-            Some(port),
-        )
+        admin_fixture_response(unsafe { str_span(path, pl) }?, port, ms).and_then(raw::register)
     }))
 }
 /// # Safety
@@ -264,13 +285,14 @@ pub unsafe extern "C" fn transport_auth_open(
 ) -> *mut c_char {
     reply(std::panic::catch_unwind(|| {
         require(allow_http <= 1, "invalid_auth_fixture_flag")?;
-        auth(
+        auth_response(
             unsafe { str_span(url, ul) }?,
             unsafe { str_span(pin, pl) }?,
             unsafe { str_span(key, kl) }?,
             ms,
             allow_http == 1,
         )
+        .and_then(raw::register)
     }))
 }
 #[cfg(test)]

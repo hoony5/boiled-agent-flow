@@ -7,6 +7,10 @@ use boiled_evidence_core::{
 use serde_json::{json, Value};
 mod authority;
 mod raw;
+pub use authority::{
+    admin_fixture_response, admin_response, auth_response, auth_tls_fixture_response,
+};
+pub use raw::{fixture_response, open_response, StreamingResponse};
 use std::{
     ffi::{c_char, CString},
     io::{BufRead, BufReader, Read},

@@ -1,5 +1,7 @@
 # Architecture
 
+> Historical integration descriptions refer to earlier releases and the separate private host. Current public source is Rust-native.
+
 [한국어](ARCHITECTURE.ko.md) · [README](README.md)
 
 
@@ -79,7 +81,7 @@ Ranked calibration uses disjoint Run identities, one maximal residual per traini
 
 ### Native Rust kernel (v0.5.0)
 
-Replay, DAG windows, scheduling, exact search, remaining capacity and calibration use one Rust implementation. The direct CLI has no Python dependency. The existing Python APIs are compatibility types and ctypes transport, with no calculation fallback. The host owns event authentication and execution authority; the native evidence kernel now verifies and folds hash-linked journal batches. See [migration evidence](docs/ballistic-rust-migration.md).
+Replay, DAG windows, scheduling, exact search, remaining capacity and calibration use one Rust implementation. The direct CLI has no Python dependency. The public Rust API, JSON CLI and C ABI use that implementation directly; the former Python adapters were removed in v0.22.0. The host owns event authentication and execution authority; the native evidence kernel now verifies and folds hash-linked journal batches. See [migration evidence](docs/ballistic-rust-migration.md).
 
 
 ### Control and failure paths

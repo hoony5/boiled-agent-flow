@@ -14,4 +14,4 @@ Actual local deterministic workload; no model calls. Windows AMD64, Python 3.14.
 
 The nominal target rank is 900 per mille; n=12, rank=12. One-lane holdout misses two samples. Four-lane holdout covers eight, not proof of 90% future coverage. Expansion increases interval width, so coverage alone is not accuracy. Arms share one non-exclusive machine and no exchangeability or generalizable speedup is established. Pilot estimates omit executor overhead, wall measurements include it.
 
-Raw evidence: [ballistic-ranked-measurement.json](ballistic-ranked-measurement.json). Reproduce with python examples/ballistic_ranked_workload.py after installing the package.
+Raw evidence: [ballistic-ranked-measurement.json](ballistic-ranked-measurement.json). Reproduce with the archived [v0.21.0 workload](https://github.com/hoony5/boiled-agent-flow/blob/v0.21.0/examples/ballistic_ranked_workload.py) after installing the package.
