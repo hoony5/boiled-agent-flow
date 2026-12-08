@@ -182,10 +182,18 @@ pub fn source(
     roots: &[PathBuf],
     drift: &str,
 ) -> Result<(PathBuf, Vec<u8>)> {
+    source_guarded(path, pin, &Roots::new(roots)?, drift)
+}
+pub(crate) fn source_guarded(
+    path: &Path,
+    pin: Option<&str>,
+    roots: &Roots,
+    drift: &str,
+) -> Result<(PathBuf, Vec<u8>)> {
     read_source(
         path,
         pin,
-        &Roots::new(roots)?,
+        roots,
         drift,
         "skill_rag_source_unavailable_or_unsafe",
     )

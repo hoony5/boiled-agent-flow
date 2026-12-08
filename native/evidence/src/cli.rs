@@ -1,5 +1,8 @@
 //! Human-facing CLI for the same native operations as the JSON interface.
-use crate::{artifact, common::*, paired, paired_fixture, qa, reports, retrieval, store};
+use crate::{
+    artifact, common::*, owned_io, paired, paired_fixture, qa, reports, retrieval, store,
+    strict_json,
+};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -10,13 +13,15 @@ use std::{
 
 const HELP: &str = "boiled-evidence [JSON stdin]\n\
     boiled-evidence rag build --db FILE --source FILE... [--root DIR...]\n\
-    boiled-evidence rag search --db FILE --query TEXT [--root DIR...] [--owner NAME...] [--dimension NAME...] [--budget-bytes N] [--full-content]\n\
+    boiled-evidence rag search --db FILE --query TEXT [--root DIR...] [--owner NAME...] [--dimension NAME...] [--alias TERM...] [--ignore-term TERM...] [--budget-bytes N] [--full-content]\n\
     boiled-evidence rag verify --db FILE [--root DIR...]\n\
     boiled-evidence rag info --db FILE\n\
     boiled-evidence qa counts --report FILE --format junit|trx\n\
     boiled-evidence qa report --report FILE --sha256 HEX --format junit|trx --case ID --required ID...\n\
     boiled-evidence qa declarative --workspace DIR --rubric FILE --sha256 HEX --case ID --required ID...\n\
     boiled-evidence artifact --run DIR --relative PATH [--sha256 HEX] [--out NEW_FILE]\n\
+    boiled-evidence json validate --file FILE [--sha256 HEX]\n\
+    boiled-evidence json canonical --file FILE [--sha256 HEX] [--out NEW_FILE]\n\
     boiled-evidence compare --suite FILE --suite-sha256 HEX [--out FILE]\n\
     boiled-evidence fixture --out NEW_DIRECTORY";
 
@@ -68,7 +73,7 @@ impl Options {
     }
 }
 
-fn entry(path: PathBuf, roots: &[PathBuf]) -> Result<store::Entry> {
+fn entry(path: PathBuf) -> Result<store::Entry> {
     let name = path
         .parent()
         .and_then(Path::file_name)
@@ -76,16 +81,12 @@ fn entry(path: PathBuf, roots: &[PathBuf]) -> Result<store::Entry> {
         .and_then(|n| n.to_str())
         .ok_or("evidence_rag_owner_required")?
         .to_owned();
-    let (path, bytes) = source(
-        &path,
-        None,
-        roots,
-        "skill_rag_source_sha_drift_reindex_required",
-    )?;
     Ok(store::Entry {
         name,
         path,
-        sha256: Some(sha(&bytes)),
+        // The native store reads, verifies its allowed root, hashes and
+        // parses one snapshot. There is no externally supplied pin here.
+        sha256: None,
         references: vec![],
         skipped_references: 0,
     })
@@ -127,9 +128,17 @@ fn rag(args: &[String]) -> Result<Value> {
                 "--root",
                 "--owner",
                 "--dimension",
+                "--alias",
+                "--ignore-term",
                 "--budget-bytes",
             ],
-            &["--root", "--owner", "--dimension"],
+            &[
+                "--root",
+                "--owner",
+                "--dimension",
+                "--alias",
+                "--ignore-term",
+            ],
             true,
         ),
         "verify" => (&["--db", "--root"], &["--root"], false),
@@ -146,10 +155,7 @@ fn rag(args: &[String]) -> Result<Value> {
                 !paths.is_empty() && paths.len() <= 50_000,
                 "evidence_rag_sources_required_or_limit",
             )?;
-            let entries = paths
-                .into_iter()
-                .map(|p| entry(p, &roots))
-                .collect::<Result<_>>()?;
+            let entries = paths.into_iter().map(entry).collect::<Result<_>>()?;
             store::rebuild(&db, entries, &roots)
         }
         "search" => {
@@ -169,8 +175,8 @@ fn rag(args: &[String]) -> Result<Value> {
                 owners: o.many("--owner"),
                 dimensions: o.many("--dimension"),
                 budget_bytes: budget,
-                ignored_terms: vec![],
-                aliases: vec![],
+                ignored_terms: o.many("--ignore-term"),
+                aliases: o.many("--alias"),
             })?;
             if !o.full_content {
                 result["hits"] = json!(arr(&result, "hits")?
@@ -251,11 +257,41 @@ fn artifact_command(args: &[String]) -> Result<Value> {
     let digest = std::str::from_utf8(digest).map_err(|_| "invalid_artifact_digest")?;
     require(pin.is_none_or(|p| p == digest), "artifact_receipt_drift")?;
     if let Some(out) = o.optional("--out") {
-        let mut file = io(OpenOptions::new().write(true).create_new(true).open(out))?;
-        io(file.write_all(raw))?;
-        io(file.sync_all())?;
+        owned_io::create(Path::new(out), raw)?;
     }
     Ok(json!({"path":relative,"size":raw.len(),"sha256":digest}))
+}
+
+fn json_command(args: &[String]) -> Result<Value> {
+    let (action, args) = args.split_first().ok_or("missing_json_action")?;
+    let canonical = match action.as_str() {
+        "validate" => false,
+        "canonical" => true,
+        _ => return Err("invalid_json_action".into()),
+    };
+    let allowed: &[&str] = if canonical {
+        &["--file", "--sha256", "--out"]
+    } else {
+        &["--file", "--sha256"]
+    };
+    let o = Options::parse(args, allowed, &[], false)?;
+    let pin = o.optional("--sha256");
+    require(pin.is_none_or(digest_ok), "invalid_json_sha256")?;
+    let raw = owned_io::read(Path::new(o.required("--file")?), owned_io::MAX_BYTES)?;
+    let digest = sha(&raw);
+    require(
+        pin.is_none_or(|p| p == digest),
+        "json_input_sha256_mismatch",
+    )?;
+    if !canonical {
+        strict_json::object(&raw)?;
+        return Ok(json!({"valid_object":true,"size":raw.len(),"sha256":digest}));
+    }
+    let bytes = strict_json::canonical_bytes(&raw)?;
+    if let Some(out) = o.optional("--out") {
+        owned_io::create(Path::new(out), &bytes)?;
+    }
+    Ok(json!({"source_sha256":digest,"size":bytes.len(),"sha256":sha(&bytes)}))
 }
 
 /// Named commands retain the old result shapes. JSON stdin keeps its envelope.
@@ -265,6 +301,7 @@ pub fn run(args: &[String]) -> Result<Value> {
         "rag" => rag(args),
         "qa" => local_qa(args),
         "artifact" => artifact_command(args),
+        "json" => json_command(args),
         "compare" => {
             let o = Options::parse(args, &["--suite", "--suite-sha256", "--out"], &[], false)?;
             let value = paired::compare(

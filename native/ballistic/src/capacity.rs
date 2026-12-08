@@ -28,14 +28,73 @@ fn priority(tasks: &Tasks, deps: &Deps, seq: &[String]) -> Result<Vec<String>> {
     order(deps, Some(&tails(tasks, deps, seq)?))
 }
 struct LaneState {
-    available: Vec<u64>,
+    available: Availability,
     lanes: Lanes,
     finishes: BTreeMap<String, u64>,
+}
+// Preserve the exact (max(earliest, available), lane index) ordering.
+// For large lane counts, a minimum segment tree finds the first qualifying
+// lane without scanning every lane. Small schedules retain the compact scan.
+enum Availability {
+    Small(Vec<u64>),
+    Tree { leaves: usize, minimum: Vec<u64> },
+}
+impl Availability {
+    fn new(workers: usize) -> Self {
+        if workers < 64 {
+            return Self::Small(vec![0; workers]);
+        }
+        let leaves = workers.next_power_of_two();
+        let mut minimum = vec![u64::MAX; 2 * leaves];
+        minimum[leaves..leaves + workers].fill(0);
+        for i in (1..leaves).rev() {
+            minimum[i] = minimum[2 * i].min(minimum[2 * i + 1]);
+        }
+        Self::Tree { leaves, minimum }
+    }
+    fn set(&mut self, lane: usize, finish: u64) {
+        match self {
+            Self::Small(a) => a[lane] = finish,
+            Self::Tree { leaves, minimum } => {
+                let mut i = *leaves + lane;
+                minimum[i] = finish;
+                while i > 1 {
+                    i /= 2;
+                    let value = minimum[2 * i].min(minimum[2 * i + 1]);
+                    if minimum[i] == value {
+                        break;
+                    }
+                    minimum[i] = value;
+                }
+            }
+        }
+    }
+    fn select(&self, earliest: u64) -> (usize, u64) {
+        match self {
+            Self::Small(a) => a
+                .iter()
+                .copied()
+                .enumerate()
+                .min_by_key(|&(i, v)| (earliest.max(v), i))
+                .unwrap(),
+            Self::Tree { leaves, minimum } => {
+                let threshold = earliest.max(minimum[1]);
+                let mut i = 1;
+                while i < *leaves {
+                    i *= 2;
+                    if minimum[i] > threshold {
+                        i += 1;
+                    }
+                }
+                (i - leaves, minimum[i])
+            }
+        }
+    }
 }
 impl LaneState {
     fn new(tasks: &Tasks, workers: usize, occupied: &[String]) -> Self {
         let mut state = Self {
-            available: vec![0; workers],
+            available: Availability::new(workers),
             lanes: vec![vec![]; workers],
             finishes: BTreeMap::new(),
         };
@@ -46,7 +105,7 @@ impl LaneState {
     }
     fn place(&mut self, id: &str, lane: usize, finish: u64) {
         self.lanes[lane].push(id.to_owned());
-        self.available[lane] = finish;
+        self.available.set(lane, finish);
         self.finishes.insert(id.to_owned(), finish);
     }
     fn assign(&mut self, id: &str, tasks: &Tasks, deps: &Deps) -> Result<()> {
@@ -54,13 +113,8 @@ impl LaneState {
             return Ok(());
         }
         let earliest = deps[id].iter().map(|p| self.finishes[p]).max().unwrap_or(0);
-        let (lane, available) = self
-            .available
-            .iter()
-            .enumerate()
-            .min_by_key(|(i, a)| (earliest.max(**a), *i))
-            .unwrap();
-        let finish = add(earliest.max(*available), reference(&tasks[id]))?;
+        let (lane, available) = self.available.select(earliest);
+        let finish = add(earliest.max(available), reference(&tasks[id]))?;
         self.place(id, lane, finish);
         Ok(())
     }
@@ -171,11 +225,50 @@ fn candidates(
     }
     Ok(out)
 }
-fn best(candidates: &[Candidate]) -> &Candidate {
+fn best(candidates: Vec<Candidate>) -> Candidate {
     candidates
-        .iter()
+        .into_iter()
         .min_by(|a, b| a.rank().cmp(&b.rank()))
         .unwrap()
+}
+
+#[cfg(test)]
+mod availability_tests {
+    use super::Availability;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn lane_index_matches_independent_scan(
+            count in 1usize..257,
+            operations in prop::collection::vec((any::<usize>(), any::<u64>(), any::<u64>()), 1..256)
+        ) {
+            let mut expected = vec![0; count];
+            let mut actual = Availability::new(count);
+            for (index, finish, earliest) in operations {
+                let lane = index % count;
+                expected[lane] = finish;
+                actual.set(lane, finish);
+                for at in [0, earliest, u64::MAX] {
+                    let oracle = expected.iter().copied().enumerate()
+                        .min_by_key(|&(i, v)| (at.max(v), i)).unwrap();
+                    prop_assert_eq!(actual.select(at), oracle);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn padding_and_equal_maximum_availability_are_not_extra_lanes() {
+        let mut lanes = Availability::new(65);
+        for i in 0..65 {
+            lanes.set(i, u64::MAX);
+        }
+        assert_eq!(lanes.select(0), (0, u64::MAX));
+        lanes.set(64, 1);
+        assert_eq!(lanes.select(0), (64, 1));
+        assert_eq!(lanes.select(u64::MAX), (0, u64::MAX));
+    }
 }
 fn proof(
     tasks: &Tasks,
@@ -230,11 +323,11 @@ pub fn schedule(
     let workers = worker_count(max_workers, tasks)?;
     let deps = dependencies(tasks, edges)?;
     let candidates = candidates(tasks, &deps, edges, workers, None)?;
-    let mut selected = best(&candidates).clone();
     let windows: BTreeMap<_, _> = candidates
         .iter()
-        .map(|c| (&c.strategy, c.window_ms))
+        .map(|c| (c.strategy.clone(), c.window_ms))
         .collect();
+    let mut selected = best(candidates);
     let opt = budget
         .map(|n| proof(tasks, &deps, edges, workers, &mut selected, n))
         .transpose()?;
@@ -337,16 +430,13 @@ pub fn from_projection(
     let count = worker_count(max_workers, &pending)?;
     let selected = if blockers.is_empty() && !over_capacity {
         let deps = dependencies(&pending, &vec![])?;
-        Some(
-            best(&candidates(
-                &pending,
-                &deps,
-                &vec![],
-                count,
-                Some(&occupied),
-            )?)
-            .clone(),
-        )
+        Some(best(candidates(
+            &pending,
+            &deps,
+            &vec![],
+            count,
+            Some(&occupied),
+        )?))
     } else {
         None
     };

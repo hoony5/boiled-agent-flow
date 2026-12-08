@@ -206,8 +206,14 @@ boiled-evidence qa report --report report.xml --sha256 TRUSTED_SHA256 --format j
 boiled-evidence qa declarative --workspace worker --rubric rubric.json --sha256 TRUSTED_SHA256 --case case --required ac
 boiled-evidence artifact --run local-run --relative result.bin
 boiled-evidence artifact --run local-run --relative result.bin --sha256 TRUSTED_SHA256 --out export.bin
+boiled-evidence json validate --file input.json --sha256 TRUSTED_SHA256
+boiled-evidence json canonical --file input.json --out canonical.json
 ```
 
 Both QA report formats, `junit` and `trx`, use the same bounded native parser. Repeat `--required` for every exact expected test or acceptance ID. Counts do not establish provenance, and exit 0 only means the operation completed: inspect `failed` for the pinned QA commands. The rubric must be outside the worker workspace.
 
 Artifact export reads the same guarded snapshot used for its SHA-256 receipt. If supplied, the trusted SHA-256 must match before output creation. The optional output is an exclusive new file containing exact original bytes, not Base64; existing files are never overwritten. Omitting the output returns only the receipt. The caller authorizes both input and destination paths; a successful receipt does not independently establish acceptance.
+
+The JSON commands read a bounded owned file (up to 10,000,000 bytes), optionally compare the original SHA-256 against a trusted pin, and use the existing strict parser. Validate requires an object and returns only its receipt. Canonical accepts any supported JSON value and returns the source hash and canonical-byte receipt; `--out` exclusively creates a new file with the exact canonical bytes, without an added newline or Base64. Duplicate keys, malformed data and nonfinite numbers fail before output creation.
+
+RAG accepts repeated `--alias TERM` and `--ignore-term TERM` search options. Explicitly authorized `.rs` references in a `rag_build` entry are indexed as script evidence, not executed. The named build command uses the same single-read native snapshot as the store; roots and prepared SQL statements are reused for the rebuild. A supplied manifest pin remains mandatory to match when present.

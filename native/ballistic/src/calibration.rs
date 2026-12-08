@@ -263,8 +263,8 @@ pub fn empirical(
         ));
     }
     let mut observed: Vec<_> = train.iter().map(|s| s.observed_ms).collect();
-    observed.sort_unstable();
-    let center = observed[(observed.len() - 1) / 2];
+    let middle = (observed.len() - 1) / 2;
+    let center = *observed.select_nth_unstable(middle).1;
     let point = Bounds::new(center, Some(center))?;
     let centered = |rows: Vec<Sample>| {
         rows.into_iter()

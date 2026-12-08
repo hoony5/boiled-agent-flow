@@ -198,7 +198,10 @@ fn chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Value> {
     out
 }
 pub fn parse(path: &Path, pin: Option<&str>, roots: &[PathBuf]) -> Result<Value> {
-    let (canonical, raw) = source(path, pin, roots, "skill_rag_source_sha_drift")?;
+    parse_guarded(path, pin, &Roots::new(roots)?)
+}
+pub(crate) fn parse_guarded(path: &Path, pin: Option<&str>, roots: &Roots) -> Result<Value> {
+    let (canonical, raw) = source_guarded(path, pin, roots, "skill_rag_source_sha_drift")?;
     let text = std::str::from_utf8(&raw).map_err(|_| "skill_rag_source_not_utf8")?;
     let lines = lines(text);
     let front = frontmatter(&lines)?;
@@ -219,7 +222,10 @@ pub fn parse(path: &Path, pin: Option<&str>, roots: &[PathBuf]) -> Result<Value>
     };
     let meta = json!({"name":name,"description":description,"description_origin":origin,"frontmatter_sha256":sha(lines[..front].concat().as_bytes())});
     let path = display(&canonical)?;
-    let source_sha = sha(&raw);
+    let source_sha = pin
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| sha(&raw));
     let key = sha(format!("{path}:{source_sha}").as_bytes());
     Ok(
         json!({"schema_version":VERSION,"facet_version":FACET_VERSION,"name":name,"description":description,

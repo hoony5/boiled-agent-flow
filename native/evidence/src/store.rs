@@ -82,26 +82,25 @@ pub fn rebuild(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Valu
     Ok(result)
 }
 fn ingest(conn: &mut Connection, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Stats> {
+    let roots = Roots::new(roots)?;
     let tx = sql(conn.transaction())?;
     let mut stats = Stats::default();
     for entry in entries {
         require(!entry.name.is_empty(), "evidence_rag_owner_required")?;
-        let parsed = markdown::parse(&entry.path, entry.sha256.as_deref(), roots)?;
+        let parsed = markdown::parse_guarded(&entry.path, entry.sha256.as_deref(), &roots)?;
         insert_source(&tx, &parsed, &entry.name, "skill", &mut stats)?;
         stats.skills += 1;
         stats.skipped_references += entry.skipped_references;
-        attachments(&tx, &entry, roots, &mut stats)?;
+        attachments(&tx, &entry, &roots, &mut stats)?;
     }
     metadata(&tx, &stats)?;
     sql(tx.commit())?;
     Ok(stats)
 }
-fn attachments(
-    conn: &Connection,
-    entry: &Entry,
-    roots: &[PathBuf],
-    stats: &mut Stats,
-) -> Result<()> {
+fn attachments(conn: &Connection, entry: &Entry, roots: &Roots, stats: &mut Stats) -> Result<()> {
+    if entry.references.is_empty() {
+        return Ok(());
+    }
     let root = absolute(
         entry
             .path
@@ -119,7 +118,7 @@ fn attachments(
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        let script = matches!(ext.as_str(), "py" | "sh" | "ps1" | "dart");
+        let script = matches!(ext.as_str(), "py" | "sh" | "ps1" | "dart" | "rs");
         if !script
             && !matches!(
                 ext.as_str(),
@@ -128,7 +127,7 @@ fn attachments(
         {
             continue;
         }
-        match markdown::parse(path, None, roots) {
+        match markdown::parse_guarded(path, None, roots) {
             Ok(parsed) => insert_source(
                 conn,
                 &parsed,
@@ -142,6 +141,9 @@ fn attachments(
     }
     Ok(())
 }
+fn cached_execute(conn: &Connection, query: &str, params: impl rusqlite::Params) -> Result<usize> {
+    sql(sql(conn.prepare_cached(query))?.execute(params))
+}
 fn insert_source(
     conn: &Connection,
     parsed: &Value,
@@ -149,8 +151,8 @@ fn insert_source(
     kind: &str,
     stats: &mut Stats,
 ) -> Result<()> {
-    sql(conn.execute("INSERT INTO source_documents (skill_name,source_path,kind,source_sha256,source_bytes,description,description_origin,metadata_json) VALUES (?,?,?,?,?,?,?,?)",
-        params![owner,fields(parsed,"path")?,kind,fields(parsed,"source_sha256")?,parsed["source_bytes"].as_i64(),fields(parsed,"description")?,fields(parsed,"description_origin")?,parsed["metadata"].to_string()]))?;
+    cached_execute(conn, "INSERT INTO source_documents (skill_name,source_path,kind,source_sha256,source_bytes,description,description_origin,metadata_json) VALUES (?,?,?,?,?,?,?,?)",
+        params![owner,fields(parsed,"path")?,kind,fields(parsed,"source_sha256")?,parsed["source_bytes"].as_i64(),fields(parsed,"description")?,fields(parsed,"description_origin")?,parsed["metadata"].to_string()])?;
     let source_id = conn.last_insert_rowid();
     stats.sources += 1;
     let mut previous: Option<String> = None;
@@ -182,22 +184,25 @@ fn insert_chunk(
     let content = fields(c, "content")?;
     let headings: Vec<String> = decode(c["heading_path"].clone())?;
     let facets = c["facets"].as_object().ok_or("invalid_facets")?;
-    sql(conn.execute("INSERT INTO source_chunks (chunk_id,source_id,ordinal,heading_path_json,start_line,end_line,start_char,end_char,start_byte,end_byte,content_sha256,content,facets_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        params![id,source,ordinal as i64,c["heading_path"].to_string(),c["start_line"].as_i64(),c["end_line"].as_i64(),c["start_char"].as_i64(),c["end_char"].as_i64(),c["start_byte"].as_i64(),c["end_byte"].as_i64(),fields(c,"content_sha256")?,content,c["facets"].to_string()]))?;
-    let names = markdown::dimensions()
-        .into_iter()
-        .filter(|n| facets.contains_key(n))
+    cached_execute(conn, "INSERT INTO source_chunks (chunk_id,source_id,ordinal,heading_path_json,start_line,end_line,start_char,end_char,start_byte,end_byte,content_sha256,content,facets_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        params![id,source,ordinal as i64,c["heading_path"].to_string(),c["start_line"].as_i64(),c["end_line"].as_i64(),c["start_char"].as_i64(),c["end_char"].as_i64(),c["start_byte"].as_i64(),c["end_byte"].as_i64(),fields(c,"content_sha256")?,content,c["facets"].to_string()])?;
+    let names = markdown::FACETS
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .filter(|n| facets.contains_key(*n))
         .collect::<Vec<_>>()
         .join(" ");
-    sql(conn.execute(
+    cached_execute(
+        conn,
         "INSERT INTO chunk_fts VALUES (?,?,?,?,?,?)",
         params![id, owner, desc, headings.join(" / "), names, content],
-    ))?;
+    )?;
     for (name, evidence) in facets {
-        sql(conn.execute(
+        cached_execute(
+            conn,
             "INSERT INTO chunk_facets VALUES (?,?,?)",
             params![id, name, evidence.to_string()],
-        ))?;
+        )?;
         stats.facets += 1;
     }
     stats.chunks += 1;
@@ -211,10 +216,11 @@ fn edge(
     path: Option<&str>,
     stats: &mut Stats,
 ) -> Result<()> {
-    sql(conn.execute(
+    cached_execute(
+        conn,
         "INSERT OR IGNORE INTO chunk_relations VALUES (?,?,?,?,?)",
         params![origin, kind, to, path, "observed_source_structure"],
-    ))?;
+    )?;
     stats.relations += 1;
     Ok(())
 }
@@ -287,10 +293,11 @@ fn metadata(conn: &Connection, stats: &Stats) -> Result<()> {
         ("build_stats", spaced(&json!(stats))),
     ];
     for (name, value) in values {
-        sql(conn.execute(
+        cached_execute(
+            conn,
             "INSERT INTO index_metadata VALUES (?,?)",
             params![name, value],
-        ))?;
+        )?;
     }
     Ok(())
 }

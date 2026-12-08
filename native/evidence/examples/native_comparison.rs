@@ -1,6 +1,6 @@
 //! Compare two native evidence CLI executables using identical requests.
 //! CLI latency includes process launch, JSON encoding and output transfer.
-use boiled_evidence_core::common::sha;
+use boiled_evidence_core::{common::sha, store};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -53,8 +53,113 @@ fn stats(mut ms: Vec<f64>) -> Value {
     ms.sort_by(f64::total_cmp);
     json!({"p50_ms":ms[ms.len()/2],"p95_ms":ms[(ms.len()*95).div_ceil(100)-1],"samples_ms":ms})
 }
+fn compare(before: &Path, after: &Path, request: &Value, repeats: usize) -> Value {
+    let raw = request.to_string();
+    let expected = call(before, raw.as_bytes()).0;
+    for exe in [after, before, after] {
+        assert_eq!(call(exe, raw.as_bytes()).0, expected);
+    }
+    let mut times = [vec![], vec![]];
+    for i in 0..repeats {
+        for j in if i % 2 == 0 { [0, 1] } else { [1, 0] } {
+            let (actual, ms) = call([before, after][j], raw.as_bytes());
+            assert_eq!(actual, expected);
+            times[j].push(ms);
+        }
+    }
+    let [a, b] = times.map(stats);
+    let speedup = a["p50_ms"].as_f64().unwrap() / b["p50_ms"].as_f64().unwrap();
+    json!({"before":a,"after":b,"speedup_p50":speedup,
+        "result_sha256":sha(expected.to_string().as_bytes()),
+        "binary_bytes":{"before":before.metadata().unwrap().len(),"after":after.metadata().unwrap().len()}})
+}
+
+fn followup(exes: &[&Path]) -> Value {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    std::fs::create_dir(&root).unwrap();
+    let mut entries = Vec::new();
+    for i in 0..160 {
+        let file = root.join(format!("source-{i:04}.md"));
+        let mut content = format!("# Source {i}\n");
+        for j in 0..12 {
+            content.push_str(&format!("## Procedure {j}\nAlways verify transaction rollback and check the snapshot before recovery.\nRun validation, review the result and preserve verification evidence.\n"));
+        }
+        std::fs::write(&file, content).unwrap();
+        entries.push(json!({"name":format!("owner-{i:04}"),"path":file}));
+    }
+    let db = d.path().join("index.sqlite3");
+    let request = json!({"op":"rag_build","db":db,"roots":[root],"entries":entries});
+    let rag = compare(exes[0], exes[1], &request, 7);
+    // Compare complete logical rows, not just rebuild counters. The database
+    // is replaced by each run, so compare two read-only SQL snapshots.
+    let snapshot = |exe: &Path| {
+        call(exe, request.to_string().as_bytes());
+        let conn = store::open(&db).unwrap();
+        let mut tables = serde_json::Map::new();
+        for table in [
+            "source_documents",
+            "source_chunks",
+            "chunk_facets",
+            "chunk_relations",
+            "chunk_fts",
+            "index_metadata",
+        ] {
+            let mut statement = conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
+            let columns = statement.column_count();
+            let mut rows = statement
+                .query_map([], |row| {
+                    let mut values = Vec::new();
+                    for i in 0..columns {
+                        use rusqlite::types::ValueRef;
+                        values.push(match row.get_ref(i)? {
+                            ValueRef::Null => Value::Null,
+                            ValueRef::Integer(n) => json!(n),
+                            ValueRef::Real(n) => json!(n),
+                            ValueRef::Text(s) => json!(std::str::from_utf8(s).unwrap()),
+                            ValueRef::Blob(b) => json!(b),
+                        });
+                    }
+                    Ok(serde_json::to_string(&values).unwrap())
+                })
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            rows.sort_unstable();
+            tables.insert(table.into(), json!(rows));
+        }
+        sha(serde_json::to_string(&tables).unwrap().as_bytes())
+    };
+    let logical_pin = snapshot(exes[0]);
+    assert_eq!(logical_pin, snapshot(exes[1]));
+    let tasks: BTreeMap<_, _> = (0..10_000)
+        .map(|i| {
+            (
+                format!("t{i:05}"),
+                json!({"duration":{"lower":1+i%17,"upper":25+i%31}}),
+            )
+        })
+        .collect();
+    let lanes = compare(
+        exes[2],
+        exes[3],
+        &json!({"op":"schedule","max_workers":8000,"tasks":tasks}),
+        7,
+    );
+    json!({"kind":"native_followup_comparison","warmups_per_arm":2,"samples_per_arm":7,
+        "cases":{"lanes_10000_tasks_8000_workers":lanes,"rag_160_sources_12_sections":rag},
+        "rag_logical_rows_sha256":logical_pin,"model_calls":0,"peak_memory_measured":false})
+}
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 5 && args[0] == "--followup" {
+        let exes: Vec<_> = args[1..].iter().map(Path::new).collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&followup(&exes)).unwrap()
+        );
+        return;
+    }
     assert_eq!(
         args.len(),
         2,

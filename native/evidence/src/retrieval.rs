@@ -113,28 +113,25 @@ pub fn diversity(hits: &[Value], score_key: &str, owner_key: &str) -> Result<Vec
         .collect::<Result<_>>()?;
     let best = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let mut lookup = BTreeMap::new();
-    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut order = Vec::new();
     for (i, h) in hits.iter().enumerate() {
         if scores[i] < 5f64.max(best * 0.68) {
             continue;
         }
         let owner = fields(h, owner_key)?;
-        let index = *lookup.entry(owner).or_insert_with(|| {
-            groups.push(vec![]);
-            groups.len() - 1
-        });
-        groups[index].push(i);
+        let next_group = lookup.len();
+        let (group, depth) = lookup.entry(owner).or_insert((next_group, 0usize));
+        order.push((*depth, *group, i));
+        *depth += 1;
     }
-    let mut out = Vec::new();
-    for depth in 0..groups.iter().map(Vec::len).max().unwrap_or(0) {
-        let mut layer: Vec<_> = groups
-            .iter()
-            .filter_map(|g| g.get(depth).copied())
-            .collect();
-        layer.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]));
-        out.extend(layer);
-    }
-    Ok(out)
+    // Exact legacy layer/score ordering with first-seen owner tie-break,
+    // without visiting every exhausted group once per remaining layer.
+    order.sort_unstable_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| scores[b.2].total_cmp(&scores[a.2]))
+            .then_with(|| a.1.cmp(&b.1))
+    });
+    Ok(order.into_iter().map(|(_, _, index)| index).collect())
 }
 const COLUMNS:&str="c.chunk_id,c.source_id,c.heading_path_json,c.start_line,c.end_line,c.start_char,c.end_char,c.start_byte,c.end_byte,c.content_sha256,c.content,c.facets_json,s.skill_name,s.source_path,s.source_sha256,s.kind,s.description";
 fn unpack(row: &Row<'_>) -> Result<Value> {
@@ -162,17 +159,11 @@ fn unique(xs: &[String]) -> Vec<&str> {
 fn placeholders(n: usize) -> String {
     vec!["?"; n].join(",")
 }
-/// Read-only ranked candidates for a host with an explicit custom ranking policy.
-pub fn candidates(
-    conn: &Connection,
-    tokens: &[String],
-    owners: &[String],
-    dimensions: &[String],
+fn filters<'a>(
+    owners: &'a [String],
+    dimensions: &'a [String],
     limit: usize,
-) -> Result<Vec<Value>> {
-    if tokens.is_empty() {
-        return Ok(vec![]);
-    }
+) -> Result<(Vec<&'a str>, Vec<&'a str>)> {
     let owners = unique(owners);
     let dims = unique(dimensions);
     require(
@@ -183,6 +174,20 @@ pub fn candidates(
         owners.iter().chain(&dims).all(|s| !s.is_empty()),
         "evidence_rag_fts_filter_invalid",
     )?;
+    Ok((owners, dims))
+}
+/// Read-only ranked candidates for a host with an explicit custom ranking policy.
+pub fn candidates(
+    conn: &Connection,
+    tokens: &[String],
+    owners: &[String],
+    dimensions: &[String],
+    limit: usize,
+) -> Result<Vec<Value>> {
+    let (owners, dims) = filters(owners, dimensions, limit)?;
+    if tokens.is_empty() {
+        return Ok(vec![]);
+    }
     let mut q=format!("SELECT {COLUMNS},bm25(chunk_fts,0,3,2,2,1,1) AS rank FROM chunk_fts JOIN source_chunks c ON c.chunk_id=chunk_fts.chunk_id JOIN source_documents s ON s.id=c.source_id WHERE chunk_fts MATCH ? ");
     if !dims.is_empty() {
         q+=&format!("AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ({})) ",placeholders(dims.len()));
@@ -203,7 +208,7 @@ pub fn candidates(
             .map(|s| rusqlite::types::Value::Text(s.into())),
     );
     params.push(rusqlite::types::Value::Integer(limit as i64));
-    let mut stmt = sql(conn.prepare(&q))?;
+    let mut stmt = sql(conn.prepare_cached(&q))?;
     let mut rows = sql(stmt.query(params_from_iter(params)))?;
     let mut out = Vec::new();
     while let Some(r) = sql(rows.next())? {
@@ -213,7 +218,7 @@ pub fn candidates(
 }
 pub fn nearest_guard(conn: &Connection, hit: &Value) -> Result<Option<Value>> {
     let q=format!("SELECT {COLUMNS},0.0 FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.source_id=? AND c.chunk_id<>? AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ('constraint','precondition')) ORDER BY abs(c.start_line-?) LIMIT 1");
-    let mut stmt = sql(conn.prepare(&q))?;
+    let mut stmt = sql(conn.prepare_cached(&q))?;
     let mut rows = sql(stmt.query(rusqlite::params![
         hit["source_id"].as_i64(),
         fields(hit, "chunk_id")?,
@@ -278,7 +283,7 @@ fn cost(chosen: &[Value]) -> Result<usize> {
 }
 pub fn assemble(
     conn: &Connection,
-    ranked: Vec<Value>,
+    mut ranked: Vec<Value>,
     budget: usize,
     roots: &[PathBuf],
 ) -> Result<Context> {
@@ -291,20 +296,20 @@ pub fn assemble(
     let mut cache = Cache::new();
     let roots = Roots::new(roots)?;
     for i in diversity(&ranked, "retrieval_score", "skill_name")? {
-        let hit = &ranked[i];
-        let id = fields(hit, "chunk_id")?;
+        let hit = std::mem::take(&mut ranked[i]);
+        let id = fields(&hit, "chunk_id")?;
         if seen.contains(id) {
             continue;
         }
         let mut chosen = Vec::new();
-        if guard_needed(hit) {
-            if let Some(parent) = nearest_guard(conn, hit)? {
+        if guard_needed(&hit) {
+            if let Some(parent) = nearest_guard(conn, &hit)? {
                 if !seen.contains(fields(&parent, "chunk_id")?) {
                     chosen.push(parent);
                 }
             }
         }
-        chosen.push(hit.clone());
+        chosen.push(hit);
         let cost = cost(&chosen)?;
         if cost > budget - context.used {
             context.skipped += 1;
@@ -341,8 +346,13 @@ pub struct Search {
     pub aliases: Vec<String>,
 }
 pub fn search(args: Search) -> Result<Value> {
+    require(
+        (1..=36_000).contains(&args.budget_bytes),
+        "skill_rag_context_budget_invalid",
+    )?;
     let tokens = terms(&args.question, &args.aliases, &args.ignored_terms)?;
     if tokens.is_empty() {
+        filters(&args.owners, &args.dimensions, 256)?;
         return Ok(result(&args, Context::default(), 0));
     }
     let conn = store::open(&args.db)?;

@@ -1,0 +1,82 @@
+{
+  "cases": {
+    "lanes_10000_tasks_8000_workers": {
+      "after": {
+        "p50_ms": 407.4605,
+        "p95_ms": 512.2584999999999,
+        "samples_ms": [
+          387.82860000000005,
+          389.5125,
+          396.1335,
+          407.4605,
+          410.39750000000004,
+          460.0449,
+          512.2584999999999
+        ]
+      },
+      "before": {
+        "p50_ms": 647.1784,
+        "p95_ms": 809.8771,
+        "samples_ms": [
+          590.3566,
+          609.7569000000001,
+          616.3965999999999,
+          647.1784,
+          696.6161,
+          779.1786000000001,
+          809.8771
+        ]
+      },
+      "binary_bytes": {
+        "after": 1084928,
+        "before": 1094656
+      },
+      "result_sha256": "f210ab0dd02039b34e9e794653bf235c962cc8a2f78849625715a9ef9bda4d62",
+      "speedup_p50": 1.5883218127892151
+    },
+    "rag_160_sources_12_sections": {
+      "after": {
+        "p50_ms": 670.4863,
+        "p95_ms": 870.9763,
+        "samples_ms": [
+          640.7448,
+          657.6418000000001,
+          662.3831,
+          670.4863,
+          709.3794,
+          709.7619,
+          870.9763
+        ]
+      },
+      "before": {
+        "p50_ms": 819.7326,
+        "p95_ms": 870.5462,
+        "samples_ms": [
+          792.7774,
+          799.8096,
+          818.2246,
+          819.7326,
+          853.2949,
+          854.9042,
+          870.5462
+        ]
+      },
+      "binary_bytes": {
+        "after": 5084160,
+        "before": 5065216
+      },
+      "result_sha256": "ba11c4e1d9c82efdf5c1038c128a8361b36f259be1d7274f390ccaf423fe6ff1",
+      "speedup_p50": 1.2225941081868488
+    }
+  },
+  "kind": "native_followup_comparison",
+  "model_calls": 0,
+  "peak_memory_measured": false,
+  "rag_logical_rows_sha256": "e2ff788e36c6713ac86a15b7086c30e5de51d6dc91762ac5b90cd900db23ea88",
+  "samples_per_arm": 7,
+  "warmups_per_arm": 2,
+  "baseline": "0aadaa82d4d3762396a9d39249545804ea840161",
+  "rustc": "rustc 1.94.1 (e408947bf 2026-03-25)",
+  "platform": "Windows x64",
+  "measurement_note": "Local shared host; other builds may have been active."
+}

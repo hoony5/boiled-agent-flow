@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Retain the native follow-up benchmark, including complete logical RAG table equality and before/after release CLI timings. See [verification](docs/native-v0220-followup-verification.md).
+
+- Preserve exact lane assignment while replacing large-capacity lane scans with logarithmic minimum-tree queries and updates.
+- Reuse allowed-root snapshots, verified source hashes and prepared SQL statements during native RAG builds; index explicitly declared Rust source references as non-executable evidence.
+- Preserve exact owner-diversity ranking with a single ordered pass and avoid cloning selected source records; enforce budget and filter limits even for tokenless searches.
+- Expose direct strict JSON file validation/canonical export and native RAG aliases/ignored terms; preserve exclusive output creation and SHA-256 checks.
+
 - Add direct native QA report counts, pinned report/rubric evaluation and byte-exact artifact receipt/export commands, retaining existing JSON and C ABI contracts. Artifact export supports trusted SHA-256 verification and exclusive output creation.
 
 ## v0.22.0 — Rust-only public distribution
