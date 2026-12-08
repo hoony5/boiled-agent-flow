@@ -423,9 +423,36 @@ pub unsafe extern "C" fn evidence_lock_request(input: *const u8, len: usize) -> 
         .expect("JSON has no literal NUL")
         .into_raw()
 }
+fn owned_read_request(v: &Value) -> Result<Vec<u8>> {
+    let strict = v.get("strict_json").is_some();
+    require(!strict || v["strict_json"] == true, "invalid_read_request")?;
+    if v.get("run").is_some() || v.get("relative").is_some() {
+        require(
+            v.get("path").is_none() && v.get("maximum").is_none(),
+            "invalid_read_request",
+        )?;
+        return artifact::read_owned(
+            Path::new(fields(v, "run")?),
+            fields(v, "relative")?,
+            v.get("expected"),
+            strict,
+        );
+    }
+    require(v.get("expected").is_none(), "invalid_read_request")?;
+    let raw = owned_io::read(
+        Path::new(fields(v, "path")?),
+        v["maximum"].as_u64().ok_or("owned_read_limit")?,
+    )?;
+    if strict {
+        strict_json::object(&raw)?;
+    }
+    Ok(raw)
+}
+
 /// # Safety
 /// Input points to len readable bytes and output_len to a writable usize.
 /// Output begins with byte 0 (data) or 1 (UTF-8 error). Free with evidence_buffer_free.
+/// A Run/relative request returns the artifact SHA prefix and original bytes.
 #[no_mangle]
 pub unsafe extern "C" fn evidence_owned_read(
     input: *const u8,
@@ -439,15 +466,7 @@ pub unsafe extern "C" fn evidence_owned_read(
         require(!input.is_null() && len <= MAX_INPUT, "invalid_input_buffer")?;
         let v: Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
             .map_err(|_| "invalid_read_request")?;
-        let raw = owned_io::read(
-            Path::new(fields(&v, "path")?),
-            v["maximum"].as_u64().ok_or("owned_read_limit")?,
-        )?;
-        if v.get("strict_json").is_some() {
-            require(v["strict_json"] == true, "invalid_read_request")?;
-            strict_json::object(&raw)?;
-        }
-        Ok::<Vec<u8>, String>(raw)
+        owned_read_request(&v)
     });
     let (status, raw) = match result {
         Ok(Ok(v)) => (0, v),

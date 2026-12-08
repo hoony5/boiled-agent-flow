@@ -12,7 +12,7 @@ fn parts(root: &Path, relative: &Path) -> Result<PathBuf> {
     }
     Ok(path)
 }
-pub fn read(run: &Path, relative: &str, include_bytes: bool) -> Result<Value> {
+fn read_bytes(run: &Path, relative: &str) -> Result<Vec<u8>> {
     require(
         !relative.is_empty() && !relative.contains('\0'),
         "invalid_artifact_path",
@@ -42,10 +42,45 @@ pub fn read(run: &Path, relative: &str, include_bytes: bool) -> Result<Value> {
         "artifact_must_be_local_file_inside_run_artifacts",
     )?;
     parts(&root, &name)?;
-    let receipt = json!({"path":relative,"size":bytes.len(),"sha256":sha(&bytes)});
+    Ok(bytes)
+}
+
+fn receipt(relative: &str, bytes: &[u8]) -> Value {
+    json!({"path":relative,"size":bytes.len(),"sha256":sha(bytes)})
+}
+
+pub fn read(run: &Path, relative: &str, include_bytes: bool) -> Result<Value> {
+    let bytes = read_bytes(run, relative)?;
+    let receipt = receipt(relative, &bytes);
     Ok(if include_bytes {
         json!({"receipt":receipt,"raw_base64":STANDARD.encode(bytes)})
     } else {
         receipt
     })
+}
+
+/// Binary snapshot: 64 ASCII digest bytes followed by the exact artifact.
+/// Validate any pinned receipt before interpreting JSON.
+pub fn read_owned(
+    run: &Path,
+    relative: &str,
+    expected: Option<&Value>,
+    strict_json: bool,
+) -> Result<Vec<u8>> {
+    let bytes = read_bytes(run, relative)?;
+    let digest = sha(&bytes);
+    if let Some(pin) = expected {
+        require(
+            *pin == json!({"path":relative,"size":bytes.len(),"sha256":digest}),
+            "artifact_receipt_drift",
+        )?;
+    }
+    if strict_json {
+        require(bytes.len() <= 2_000_000, "invalid_json_path")?;
+        crate::strict_json::object(&bytes)?;
+    }
+    let mut snapshot = Vec::with_capacity(64 + bytes.len());
+    snapshot.extend_from_slice(digest.as_bytes());
+    snapshot.extend(bytes);
+    Ok(snapshot)
 }

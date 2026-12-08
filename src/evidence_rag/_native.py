@@ -123,11 +123,27 @@ def worker_log(raw):
 
 
 def read_owned(path, maximum, *, strict_json=False):
+    return _invoke_read(_owned_read_request(path, maximum, strict_json))
+
+
+def read_artifact_snapshot(run, relative, *, strict_json=False, expected=None):
+    request = {"run": str(run), "relative": relative}
+    if strict_json:
+        request["strict_json"] = True
+    if expected is not None:
+        request["expected"] = expected
+    raw = _invoke_read(json.dumps(request, allow_nan=False).encode("utf-8"))
+    digest = raw[:64]
+    if len(digest) != 64 or any(c not in b"0123456789abcdef" for c in digest):
+        raise EvidenceRagError("invalid_artifact_snapshot")
+    return digest.decode("ascii"), raw[64:]
+
+
+def _invoke_read(payload):
     library = _load()
     fn = library.evidence_owned_read
     fn.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
     fn.restype = ctypes.c_void_p
-    payload = _owned_read_request(path, maximum, strict_json)
     size = ctypes.c_size_t()
     ptr = fn(payload, len(payload), ctypes.byref(size))
     return _read_buffer(library, ptr, size.value)

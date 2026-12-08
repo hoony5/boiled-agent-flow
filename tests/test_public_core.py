@@ -70,9 +70,24 @@ class ArtifactTests(unittest.TestCase):
         self.file.write_bytes(b"answer")
 
     def test_read_exact_bytes_and_hash(self):
+        content = bytes(range(256))
+        self.file.write_bytes(content)
         receipt, raw = read_artifact(self.run, "answer.txt")
-        self.assertEqual(raw, b"answer")
-        self.assertEqual(receipt, {"path": "answer.txt", "size": 6, "sha256": sha(b"answer")})
+        self.assertEqual(raw, content)
+        self.assertEqual(receipt, {"path": "answer.txt", "size": 256, "sha256": sha(content)})
+
+    def test_pinned_json_snapshot_rejects_drift_and_duplicate_keys(self):
+        content = b'{"n":9007199254740993}\r\n'
+        self.file.write_bytes(content)
+        receipt = {"path": "answer.txt", "size": len(content), "sha256": sha(content)}
+        self.assertEqual(read_artifact(self.run, "answer.txt", expected=receipt,
+                                       strict_json=True), (receipt, content))
+        self.file.write_bytes(b'{"n":2}')
+        with self.assertRaisesRegex(FlowError, "artifact_receipt_drift"):
+            read_artifact(self.run, "answer.txt", expected=receipt, strict_json=True)
+        self.file.write_bytes(b'{"n":1,"n":2}')
+        with self.assertRaisesRegex(FlowError, "duplicate_json_field"):
+            read_artifact(self.run, "answer.txt", strict_json=True)
 
     def test_traversal_and_sensitive_names(self):
         for path in ("../secret", "/absolute", "a/../answer.txt", ".env", "a//b", "missing.txt"):

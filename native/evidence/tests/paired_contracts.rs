@@ -121,6 +121,40 @@ fn artifact_receipt_and_hardlink_fail_closed() {
     }
 }
 #[test]
+fn artifact_json_snapshot_binds_bytes_and_rejects_stale_or_invalid_content() {
+    let dir = tempdir().unwrap();
+    let run = dir.path().join("run");
+    let root = run.join("artifacts");
+    fs::create_dir_all(&root).unwrap();
+    let target = root.join("proof.json");
+    let raw = b"{\"z\":1,\"a\":9007199254740993}\r\n";
+    fs::write(&target, raw).unwrap();
+    let expected = json!({"path":"proof.json","size":raw.len(),"sha256":sha(raw)});
+    use boiled_evidence_core::artifact::read_owned;
+    let result = read_owned(&run, "proof.json", Some(&expected), true).unwrap();
+    assert_eq!(&result[..64], sha(raw).as_bytes());
+    assert_eq!(&result[64..], raw);
+    fs::write(&target, b"{\"z\":2}").unwrap();
+    assert_eq!(
+        read_owned(&run, "proof.json", Some(&expected), true).unwrap_err(),
+        "artifact_receipt_drift"
+    );
+    let unpinned = || read_owned(&run, "proof.json", None, true);
+    for (raw, reason) in [
+        (b"{\"a\":1,\"a\":2}".as_slice(), "duplicate_json_field"),
+        (b"{\"a\":1e400}".as_slice(), "nonfinite_json_number"),
+        (b"[]".as_slice(), "json_must_be_object"),
+    ] {
+        fs::write(&target, raw).unwrap();
+        assert_eq!(unpinned().unwrap_err(), reason);
+    }
+    fs::write(&target, vec![b' '; 2_000_001]).unwrap();
+    assert_eq!(unpinned().unwrap_err(), "invalid_json_path");
+    fs::write(&target, b"{}").unwrap();
+    fs::hard_link(&target, root.join("alias.json")).unwrap();
+    assert!(unpinned().unwrap_err().contains("unsafe_artifact"));
+}
+#[test]
 fn index_never_overwrites_ordinary_file() {
     let dir = tempdir().unwrap();
     let doc = dir.path().join("guide.md");
