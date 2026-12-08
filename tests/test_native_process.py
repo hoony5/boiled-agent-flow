@@ -14,6 +14,15 @@ from evidence_rag import _process
 from evidence_rag.errors import EvidenceRagError
 
 
+@unittest.skipIf(sys.platform == "win32", "non-Windows process boundary")
+class UnsupportedPlatformTests(unittest.TestCase):
+    def test_process_control_is_denied_before_loading_native_library(self):
+        with (patch("evidence_rag._process.ctypes.CDLL") as load,
+              self.assertRaisesRegex(EvidenceRagError, "relay_job_guard_windows_only")):
+            _process.request("create")
+        load.assert_not_called()
+
+
 @contextmanager
 def job(name=None):
     handle = _process.request("create", name=name)
