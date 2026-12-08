@@ -25,3 +25,5 @@ The optional v0.14.0 native transport performs one explicit network-capable Resp
 The v0.15.0 raw streaming transport supports only the listed fixed-origin Batch/file and stored Responses routes. Use explicit host authorization, preserve byte/size contracts, close each handle, observe response IDs before completion, and recover by GET only. Never resend an uncertain POST. See [transport ABI](../../native/transport/README.md).
 
 The v0.16.0 native transport also supports the fixed Responses input-token count route. Never interpret a count as invoice verification. Do not route organization Costs or external AuthServer through the generic Responses client; their trust contracts differ.
+
+Use the v0.17.0 read-only authority entry points only with the correct host-approved credential and trusted AuthServer URL pin. Keep session/tenant and invoice rules in their existing owners; never interpret an admin aggregate as per-call billing. Native dependency partition and phase guards retain external evidence and deferred AC obligations.

@@ -5,6 +5,7 @@ use boiled_evidence_core::{
     sse::{self, LineSource},
 };
 use serde_json::{json, Value};
+mod authority;
 mod raw;
 use std::{
     ffi::{c_char, CString},

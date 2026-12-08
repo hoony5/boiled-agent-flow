@@ -71,6 +71,11 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "dependency_partition" => graph::partition(&v["tasks"]),
+        "verification_schedule" => {
+            graph::verification_schedule(arr(v, "tasks")?)?;
+            Ok(Value::Null)
+        }
         "sse_summarize" => sse::replay(
             &raw_bytes(v)?,
             &decode::<Vec<f64>>(v["elapsed_seconds"].clone())?,

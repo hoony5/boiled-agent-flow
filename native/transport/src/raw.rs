@@ -66,6 +66,7 @@ struct Metadata<'a> {
     content_type: Option<&'a str>,
     accept: Option<&'a str>,
     client_id: Option<&'a str>,
+    cache_control: Option<&'a str>,
 }
 fn optional<'a>(v: &'a Value, name: &str) -> Result<Option<&'a str>> {
     match v.get(name) {
@@ -106,6 +107,7 @@ fn metadata(v: &Value) -> Result<Metadata<'_>> {
         content_type,
         accept,
         client_id,
+        cache_control: None,
     })
 }
 fn send(
@@ -137,6 +139,7 @@ fn send(
         ("Content-Type", m.content_type),
         ("Accept", m.accept),
         ("X-Client-Request-Id", m.client_id),
+        ("Cache-Control", m.cache_control),
     ] {
         if let Some(value) = value {
             req = req.header(name, value);
@@ -181,6 +184,19 @@ fn register(response: Response<Body>, end: Option<Instant>) -> Result<Value> {
         .map_err(|_| "transport_registry_error")?
         .insert(key, Arc::new(Mutex::new(reader)));
     Ok(json!({"handle":key,"status":status,"content_type":content,"request_id":request_id}))
+}
+pub(crate) fn authority_get(url: &str, key: &str, ms: u64, no_store: bool) -> Result<Value> {
+    require(ms > 0 && ms <= 30_000, "invalid_authority_timeout")?;
+    let m = Metadata {
+        method: "GET",
+        path: "",
+        content_type: None,
+        accept: Some("application/json"),
+        client_id: None,
+        cache_control: no_store.then_some("no-store"),
+    };
+    let (response, end) = send(url, &m, key, b"", ms)?;
+    register(response, end)
 }
 fn open(raw: &[u8], body: &[u8], key: &str, ms: u64, fixture: Option<u16>) -> Result<Value> {
     let v = strict_json::object(raw)?;
@@ -305,6 +321,8 @@ mod tests {
             ("GET", "/v1/batches/batch_ok%2fother"),
             ("GET", "/v1/responses/resp_ok?x=1"),
             ("GET", "/v1/batches/batch_../cancel"),
+            ("GET", "/v1/organization/costs"),
+            ("GET", "/v1/auth/session/validate"),
         ] {
             assert!(!allowed(m, p));
         }

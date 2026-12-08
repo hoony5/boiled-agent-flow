@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0
+
+- Separate native read-only admin Costs/project and trusted AuthServer validation transports, with exact routes/pins and no redirect or proxy.
+- Preserve host authorization, session matching, Decimal aggregation, raw-byte invoice evidence and recovery.
+- Native dependency partition and verification-phase schedule guards.
+- Local synthetic authority and orchestration regressions; no external calls or added dependency versions.
+- Repair Korean v0.16.0 documentation encoding.
+
 ## 0.16.0
 
 - Allowlist the Responses input-token count endpoint in the native transport.

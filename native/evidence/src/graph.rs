@@ -77,3 +77,99 @@ pub fn validate(tasks: &Value) -> Result<()> {
     }
     Ok(())
 }
+
+// A delegation partitions its known task dependencies, not its authority.
+// External dependencies remain explicit and require host-verified evidence.
+pub fn partition(tasks: &Value) -> Result<Value> {
+    let rows = tasks.as_object().ok_or("invalid_task_graph")?;
+    let mut out = serde_json::Map::new();
+    for (tid, deps) in rows {
+        id(tid, "task_id")?;
+        let ds = deps.as_array().ok_or("invalid_task_dependencies")?;
+        let (mut local, mut external) = (Vec::new(), Vec::new());
+        for dep in ds {
+            let d = dep.as_str().ok_or("invalid_identifier:dependency_id")?;
+            id(d, "dependency_id")?;
+            if rows.contains_key(d) {
+                local.push(dep.clone());
+            } else {
+                external.push(dep.clone());
+            }
+        }
+        out.insert(
+            tid.clone(),
+            serde_json::json!({"internal":local,"external":external}),
+        );
+    }
+    Ok(Value::Object(out))
+}
+fn deferred(row: &Value) -> Result<bool> {
+    match row.get("verification_phase") {
+        None => Ok(false),
+        Some(v) => match v.as_str() {
+            Some("functional" | "integration") => Ok(false),
+            Some("real_usage" | "secondary") => Ok(true),
+            _ => Err("verification_phase_invalid".into()),
+        },
+    }
+}
+// Ordered validation of the host's prepared phase schedule. A phase result
+// is neither permission to execute nor a pass for deferred acceptance.
+pub fn verification_schedule(tasks: &[Value]) -> Result<()> {
+    let mut phases = BTreeMap::new();
+    for task in tasks {
+        let key = fields(task, "id")?;
+        id(key, "task_id")?;
+        require(
+            phases.insert(key, deferred(task)?).is_none(),
+            "duplicate_task_id",
+        )?;
+    }
+    for task in tasks {
+        let key = fields(task, "id")?;
+        let deps = task["depends_on"]
+            .as_array()
+            .ok_or("invalid_task_dependencies")?;
+        for dep in deps {
+            let name = dep.as_str().ok_or("invalid_identifier:dependency_id")?;
+            let late = *phases.get(name).ok_or("unknown_verification_dependency")?;
+            require(
+                phases[key] || !late,
+                &format!("verification_deferred_blocks_development:{key}"),
+            )?;
+        }
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn partition_retains_external_dependencies_and_order() {
+        let rows = json!({"task-a":["outside-1","task-b","outside-2"],"task-b":[]});
+        let result = partition(&rows).unwrap();
+        assert_eq!(
+            result["task-a"],
+            json!({"internal":["task-b"],"external":["outside-1","outside-2"]})
+        );
+    }
+    #[test]
+    fn phase_gate_never_implicitly_accepts_deferred_dependencies() {
+        let mut rows = vec![
+            json!({"id":"core","depends_on":["late"]}),
+            json!({"id":"late","depends_on":[],"verification_phase":"real_usage"}),
+        ];
+        assert_eq!(
+            verification_schedule(&rows).unwrap_err(),
+            "verification_deferred_blocks_development:core"
+        );
+        rows[0]["verification_phase"] = json!("secondary");
+        assert!(verification_schedule(&rows).is_ok());
+        rows[0]["verification_phase"] = Value::Null;
+        assert_eq!(
+            verification_schedule(&rows).unwrap_err(),
+            "verification_phase_invalid"
+        );
+    }
+}

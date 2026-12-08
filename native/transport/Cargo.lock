@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "boiled-evidence"
-version = "0.13.0"
+version = "0.17.0"
 dependencies = [
  "base64 0.22.1",
  "regex",
@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "boiled-transport"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "boiled-evidence",
  "serde_json",

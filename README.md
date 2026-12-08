@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.15.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0160).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.17.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0170).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.16.0)
+## Public scope (v0.17.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -116,7 +116,7 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-v0.16.0 adds the fixed-origin input-token count route and migrates six remaining Responses diagnostic, review and generation HTTP adapters to the same Rust transport. The offline cores and their dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.17.0 adds separate read-only organization Costs/project and AuthServer transport entry points, plus delegation dependency partitioning and verification-phase scheduling guards. Existing dependency versions are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -129,7 +129,7 @@ cargo build --release --locked --manifest-path native/transport/Cargo.toml
 
 See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), [Paired evaluation](skills/paired-evaluation/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
 
-For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, general Python object serialization/deserialization, raw event iteration, recovery, execution authority and other provider transports remain in the host. The optional native transport handles approved Responses POST/recovery and Batch/file operations; it does not authorize a provider call. Verified journal replay and owned JSON validation now run in Rust. Install from the checkout after building:
+For existing host compatibility APIs use Python 3.11+ (SQLite FTS5 for legacy SQL adapters). Native adapters load the compiled libraries without falling back to the replaced Python algorithms. Host-specific SQL, callbacks, general Python object serialization/deserialization, raw event iteration, recovery, execution authority and other provider transports remain in the host. The optional native transport handles approved Responses, Batch/file operations, and separate read-only authority requests; it does not authenticate identities or authorize provider calls. Verified journal replay and owned JSON validation now run in Rust. Install from the checkout after building:
 
 ```sh
 python -m pip install -e .
@@ -297,3 +297,7 @@ The optional network crate now also exposes scoped streaming HTTP response handl
 ## Additional native Responses routes (v0.16.0)
 
 The fixed-origin Rust HTTP layer also handles input-token counting and the existing contract/review/build/shared-memory/five-layer Responses request adapters. Host-side payload policy, quota checks, response validation and error classification remain unchanged. Administrative invoice and online authentication endpoints are intentionally excluded: their authority and URL contracts require separate verification. [Validation](docs/remaining-http-rust-migration.md).
+
+## Native authority transport and scheduling guards (v0.17.0)
+
+The optional transport exposes separate read-only admin and AuthServer entry points, not additional general Responses routes. Admin GET requests are scoped to the fixed OpenAI origin and exact path/query vocabulary. AuthServer requests require a caller-supplied trusted URL pin and verified TLS, or explicitly enabled loopback HTTP with a nonzero port. The host retains real authority, session/tenant matching and exact Decimal cost aggregation. Native delegation dependency partitioning and verification-phase scheduling guards preserve external evidence and deferred acceptance boundaries. [Validation](docs/authority-schedule-rust-migration.md).

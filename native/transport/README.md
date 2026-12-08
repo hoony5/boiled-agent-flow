@@ -1,4 +1,4 @@
-# Optional native HTTP/SSE transport (v0.16.0)
+# Optional native HTTP/SSE transport (v0.17.0)
 
 Build the optional native library separately. The evidence and Ballistic crates remain offline and retain their existing dependencies and locks.
 
@@ -47,3 +47,14 @@ The Python compatibility reader uses a bounded BufferedReader, not a complete re
 ## Additional scoped adapters (v0.16.0)
 
 The input-token counter and auxiliary contract, review, generation and diagnostic Responses adapters now use the same fixed-origin native HTTP reader. The input-token endpoint is diagnostic only and does not verify a paid invoice. Admin Costs and external AuthServer URLs are not allowed by this library. Host-level authorization and request policy remain mandatory. See [validation](../../docs/remaining-http-rust-migration.md).
+
+## Separate read-only authority ABI (v0.17.0)
+
+These are distinct from the ordinary Responses streaming API; its allowlist still excludes admin and AuthServer routes. The host must authorize and supply the correct credential. The library does not validate JWT signatures, determine membership, verify invoices, or grant permissions.
+
+- transport_admin_open(path,path_len,key,key_len,timeout_ms): fixed HTTPS OpenAI origin, GET only; path is /v1/organization/costs (with optional allowlisted query fields) or /v1/organization/projects/proj_ID. Query keys are start_time, end_time, bucket_width=1d, limit, group_by%5B%5D=project_id, project_ids%5B%5D, and page. Duplicate/unknown keys and malformed cursor escapes are rejected. The host continues to enforce the actual range, project and pagination policies.
+- transport_admin_fixture(path,path_len,port,timeout_ms): same admin routes on literal loopback with a dummy credential only.
+- transport_auth_open(url,url_len,pin,pin_len,key,key_len,timeout_ms,allow_http): GET only, exact /v1/auth/session/validate path without query, fragment or userinfo. The host supplies the trusted configured pin, not a value derived from an untrusted request. HTTPS is verified with public roots. Explicitly enabled synthetic loopback HTTP requires a nonzero explicit port; localhost is mapped to literal 127.0.0.1, not resolved through ambient DNS. In strict managed use the host also requires its synthetic-only flag.
+- All three use the existing process-local response reader and close ABI. Positive timeout (up to 30 seconds) is mandatory. Status/content-type/body are untrusted; the host retains the 4 KiB AuthServer and 1 MiB admin response budgets and closes handles on failure.
+
+Both read-only transport paths ignore ambient proxies and forbid redirects. AuthServer requests include Cache-Control: no-store. The host blocks explicit unverified CA overrides. Credentials stay borrowed for the native call and are not returned in errors. TLS trust-store changes and live service access are not verified here. The native transfer is not a proof that the remote service authorized a session or that a cost report is an invoice.

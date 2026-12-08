@@ -172,3 +172,9 @@ See [Evidence migration](../../docs/evidence-rust-migration.md) and [paired migr
 ## Optional network transport
 
 The v0.14.0 HTTP/SSE library lives in a separate crate, [native/transport](../transport/README.md). This evidence crate remains offline, with its v0.13.0 native manifest and lock unchanged. The network-enabled library reuses its SSE parser.
+
+## Delegation and verification-phase guards (v0.17.0)
+
+dependency_partition accepts tasks (map of task IDs to dependency ID arrays) and returns internal/external arrays per task, preserving dependency order. The caller retains original task records and verifies every external dependency before admitting delegated work.
+
+verification_schedule accepts tasks (ordered list of id, depends_on and optional verification_phase). Allowed phases are functional, integration, real_usage and secondary. Immediate tasks cannot depend on deferred real_usage/secondary tasks. Deferred tasks remain separate acceptance work, not implicit PASS. The caller owns complete graph validation, actual enablement and final independent acceptance.
