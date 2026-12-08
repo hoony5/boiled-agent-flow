@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Cache only successful owned Job drain verification and permanently deny spawn/resume after stop, including unverified stop.
+- Replace managed host sleep/poll loops with bounded native OS waits; retain concurrent termination access and separate Relay fixture output evidence. ABI 2 is unchanged.
+- Add terminal-state and repeated-kill regressions and a local before/after timing measurement.
+
 ## 0.20.0
 
 - Windows managed fixture worker and provider fixture process creation/lifecycle now use the native Job library.

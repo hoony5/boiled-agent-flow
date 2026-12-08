@@ -566,11 +566,18 @@ fn exit_code(child: &Child) -> Result<u32> {
     )?;
     Ok(code)
 }
+#[derive(PartialEq, Eq)]
+enum StopState {
+    Open,
+    Unverified,
+    Verified,
+}
 struct Guard {
     job: OwnedHandle,
     owner: Option<OwnedHandle>,
     child: Option<Child>,
     attempted: bool,
+    stop_state: StopState,
 }
 impl Guard {
     fn new(v: &Value) -> Result<Self> {
@@ -590,6 +597,7 @@ impl Guard {
             owner,
             child: None,
             attempted: false,
+            stop_state: StopState::Open,
         })
     }
     fn owner_running(&self) -> Result<bool> {
@@ -608,6 +616,10 @@ impl Guard {
         Ok(json!(pid))
     }
     fn resume(&mut self) -> Result<Value> {
+        need(
+            self.stop_state == StopState::Open,
+            "native_process_stop_requested",
+        )?;
         if !self.owner_running()? {
             return Ok(json!(false));
         }
@@ -649,7 +661,18 @@ impl Guard {
             _ => Err("relay_job_parent_child_wait_failed"),
         }
     }
-    fn stop(&self) -> Result<()> {
+    fn stop(&mut self) -> Result<()> {
+        if self.stop_state == StopState::Verified {
+            return Ok(());
+        }
+        // A stop is terminal even if no child has been created.
+        self.attempted = true;
+        self.stop_state = StopState::Unverified;
+        self.drain()?;
+        self.stop_state = StopState::Verified;
+        Ok(())
+    }
+    fn drain(&self) -> Result<()> {
         let job = raw(&self.job);
         let observed = member_handles(job);
         if count(job) != Ok(0) {
@@ -687,8 +710,10 @@ impl Drop for Guard {
     fn drop(&mut self) {
         // Best effort on unwinding; the non-inheritable kill-on-close Job
         // handle remains the final kernel-level crash boundary.
-        unsafe {
-            TerminateJobObject(raw(&self.job), 1);
+        if self.stop_state != StopState::Verified {
+            unsafe {
+                TerminateJobObject(raw(&self.job), 1);
+            }
         }
     }
 }
@@ -715,7 +740,7 @@ fn close(id: u64) -> Result<Value> {
         .map_err(|_| "native_process_registry_error")?
         .remove(&id)
         .ok_or("invalid_process_handle")?;
-    let guard = item.lock().map_err(|_| "native_process_guard_error")?;
+    let mut guard = item.lock().map_err(|_| "native_process_guard_error")?;
     guard.stop()?;
     Ok(Value::Null)
 }
@@ -759,6 +784,25 @@ pub fn execute(v: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn successful_drain_is_terminal_and_idempotent() {
+        let mut guard = Guard::new(&json!({})).unwrap();
+        guard.stop().unwrap();
+        assert!(guard.stop_state == StopState::Verified);
+        assert!(guard.attempted);
+        guard.stop().unwrap();
+        assert_eq!(
+            guard.start(&json!({})).unwrap_err(),
+            "native_process_child_already_created"
+        );
+        assert_eq!(guard.resume().unwrap_err(), "native_process_stop_requested");
+    }
+    #[test]
+    fn unverified_stop_cannot_resume() {
+        let mut guard = Guard::new(&json!({})).unwrap();
+        guard.stop_state = StopState::Unverified;
+        assert_eq!(guard.resume().unwrap_err(), "native_process_stop_requested");
+    }
     #[test]
     fn quote_empty_quotes_and_trailing_backslash() {
         assert_eq!(quote(""), "\"\"");

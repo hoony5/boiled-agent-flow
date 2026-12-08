@@ -179,6 +179,18 @@ class NativeProcessTests(unittest.TestCase):
             self.assertNotEqual(_process.request("kill", handle=handle), 0)
         self.assertFalse((self.root / "escaped").exists())
 
+    def test_repeated_kill_is_terminal_and_preserves_exit_code(self):
+        marker = self.root / "never"
+        with self.log.open("xb") as out, job() as handle:
+            spawn(handle, self._touch_args(marker), out)
+            code = _process.request("kill", handle=handle)
+            self.assertNotEqual(code, 0)
+            self.assertEqual(_process.request("kill", handle=handle), code)
+            self.assertEqual(_process.request("poll", handle=handle), code)
+            with self.assertRaisesRegex(EvidenceRagError, "stop_requested"):
+                _process.request("resume", handle=handle)
+        self.assertFalse(marker.exists())
+
     def _tree_args(self, marker):
         child = "import time;from pathlib import Path;time.sleep(10);Path('escaped').touch()"
         code = ("import subprocess,sys,time;from pathlib import Path;"
