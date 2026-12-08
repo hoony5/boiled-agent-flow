@@ -160,6 +160,52 @@ fn auth(url: &str, pin: &str, key: &str, ms: u64, allow_http: bool) -> Result<Va
     bearer(key, 8192)?;
     raw::authority_get(&url, key, ms, true)
 }
+
+fn fixture_tls_config(url: &str, pin: &str, ca: &[u8]) -> Result<ureq::tls::TlsConfig> {
+    use ureq::tls::{Certificate, RootCerts, TlsConfig};
+    auth_url(url, pin, false)?;
+    let uri: Uri = url.parse().map_err(|_| "invalid_auth_authority_url")?;
+    require(
+        uri.scheme_str() == Some("https")
+            && uri.host() == Some("127.0.0.1")
+            && uri.port_u16().is_some(),
+        "invalid_auth_tls_fixture_origin",
+    )?;
+    require(
+        !ca.is_empty() && ca.len() <= 16_384,
+        "invalid_auth_tls_fixture_ca",
+    )?;
+    let cert = Certificate::from_der(ca).to_owned();
+    Ok(TlsConfig::builder()
+        .root_certs(RootCerts::Specific(std::sync::Arc::new(vec![cert])))
+        .build())
+}
+
+/// # Safety
+/// Borrowed readable spans, synchronous call. Explicit test CA is scoped to a
+/// pinned literal loopback HTTPS authority; normal hostname and chain checks
+/// remain mandatory. No production root-store mutation.
+#[no_mangle]
+pub unsafe extern "C" fn transport_auth_tls_fixture(
+    url: *const u8,
+    ul: usize,
+    pin: *const u8,
+    pl: usize,
+    key: *const u8,
+    kl: usize,
+    ca: *const u8,
+    cl: usize,
+    ms: u64,
+) -> *mut c_char {
+    reply(std::panic::catch_unwind(|| {
+        let url = unsafe { str_span(url, ul) }?;
+        let pin = unsafe { str_span(pin, pl) }?;
+        let key = unsafe { str_span(key, kl) }?;
+        let tls = fixture_tls_config(url, pin, unsafe { bytes(ca, cl) }?)?;
+        bearer(key, 8192)?;
+        raw::authority_get_with_tls(url, key, ms, true, tls)
+    }))
+}
 unsafe fn str_span<'a>(ptr: *const u8, len: usize) -> Result<&'a str> {
     std::str::from_utf8(unsafe { bytes(ptr, len) }?)
         .map_err(|_| "invalid_authority_encoding".into())
@@ -230,6 +276,21 @@ pub unsafe extern "C" fn transport_auth_open(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fixture_ca_cannot_change_remote_trust_or_admit_http() {
+        for url in [
+            "https://example.invalid/v1/auth/session/validate",
+            "https://localhost:4567/v1/auth/session/validate",
+            "https://127.0.0.1/v1/auth/session/validate",
+            "http://127.0.0.1:4567/v1/auth/session/validate",
+        ] {
+            assert!(fixture_tls_config(url, url, &[1]).is_err());
+        }
+        let url = "https://127.0.0.1:4567/v1/auth/session/validate";
+        assert!(fixture_tls_config(url, "https://elsewhere.invalid", &[1]).is_err());
+        assert!(fixture_tls_config(url, url, &[]).is_err());
+        assert!(fixture_tls_config(url, url, &vec![0; 16385]).is_err());
+    }
     #[test]
     fn admin_paths_are_separate_and_read_only() {
         assert!(admin_path("/v1/organization/projects/proj_abc").is_ok());

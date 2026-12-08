@@ -24,6 +24,7 @@ For this conditional example, one lane yields 6000–10000 ms and up to two lane
 - `schedule`, `compare`: tasks, max_workers; optional node_budget (0..50000, absent means heuristic).
 - `remaining`: tasks, replay snapshot, max_workers, optional as_of_ms.
 - `fit`: training, holdout, cohort, optional target_per_mille. Samples contain run_id, task_id, cohort, source_sha256, declared bounds, observed_ms.
+- Optional `empirical:true` on fit requires target_per_mille (1..999) and measurement_resolution_ms. All samples must refer to the same task and declared bounds, with disjoint run/source identities across training and holdout. The lower training median and ranked absolute residuals plus measurement resolution determine a candidate interval; the holdout only evaluates it. A candidate is not a statistical guarantee, plan revision or execution authorization. Insufficient rank evidence produces no candidate. The Python adapter exposes fit_empirical.
 - `adjusted`: bounds and correction (null or {lower_expansion_ms,upper_expansion_ms}).
 
 Requests are limited to 64 MiB. Invalid inputs, overflow, graph cycles and unsupported operations fail closed. The result is an envelope with ok and result or error. No execution or acceptance authority is granted.

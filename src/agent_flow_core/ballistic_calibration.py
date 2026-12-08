@@ -43,3 +43,9 @@ def fit(training, holdout, *, cohort):
 def fit_ranked(training, holdout, *, cohort, target_per_mille=900):
     return call("fit", training=_samples(training), holdout=_samples(holdout),
                 cohort=cohort, target_per_mille=target_per_mille)
+
+
+def fit_empirical(training, holdout, *, cohort, target_per_mille, measurement_resolution_ms):
+    return call("fit", training=_samples(training), holdout=_samples(holdout),
+                cohort=cohort, target_per_mille=target_per_mille, empirical=True,
+                measurement_resolution_ms=measurement_resolution_ms)

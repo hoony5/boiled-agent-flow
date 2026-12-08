@@ -25,9 +25,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def server(reply):
+def server(reply, *, tls_context=None):
     host = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     host.calls, host.reply = [], reply
+    if tls_context is not None:
+        try:
+            host.socket = tls_context.wrap_socket(host.socket, server_side=True)
+        except BaseException:
+            host.server_close()
+            raise
     thread = threading.Thread(target=host.serve_forever, kwargs={"poll_interval": .01})
     thread.start()
     try:

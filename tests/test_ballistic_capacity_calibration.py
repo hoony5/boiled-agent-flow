@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from agent_flow_core.ballistic_trajectory import Bounds, Task, Replay, project
 from agent_flow_core.ballistic_capacity import compare, schedule
-from agent_flow_core.ballistic_calibration import Sample, adjusted, fit
+from agent_flow_core.ballistic_calibration import Sample, adjusted, fit, fit_empirical
 
 
 def fixture():
@@ -115,6 +115,32 @@ class CalibrationTests(unittest.TestCase):
                                                    "upper_expansion_ms": 8}), Bounds(0, None))
         with self.assertRaises(ValueError):
             adjusted(Bounds(2, 3), {"lower_expansion_ms": -1, "upper_expansion_ms": 1})
+
+    def test_empirical_training_only_candidate_is_not_execution_authority(self):
+        train = [sample(i, value) for i, value in enumerate([14, 15, 16] * 3, 1)]
+        holdout = [sample(10, 16), sample(11, 14)]
+        result = fit_empirical(train, holdout, cohort="same",
+                               target_per_mille=900, measurement_resolution_ms=1)
+        self.assertEqual(result["training_median_ms"], 15)
+        self.assertEqual(result["candidate"]["bounds_ms"], {"lower": 13, "upper": 17})
+        self.assertEqual(result["status"], "CANDIDATE_NARROWER_WITH_HOLDOUT_COVERAGE")
+        self.assertFalse(result["execution_authorized"])
+        self.assertFalse(result["automatic_plan_revision"])
+        self.assertIsNone(result["statistical_confidence"])
+        changed = fit_empirical(train, [sample(10, 100)], cohort="same",
+                                target_per_mille=900, measurement_resolution_ms=1)
+        self.assertEqual(changed["candidate"]["bounds_ms"], result["candidate"]["bounds_ms"])
+        self.assertEqual(changed["status"], "CANDIDATE_NOT_VALIDATED_ON_HOLDOUT")
+
+    def test_empirical_requires_independent_exact_task_and_rank_evidence(self):
+        result = fit_empirical([sample(1, 15)], [sample(2, 15)], cohort="same",
+                               target_per_mille=900, measurement_resolution_ms=1)
+        self.assertIsNone(result["candidate"])
+        self.assertEqual(result["status"], "INSUFFICIENT_RANK_EVIDENCE")
+        for holdout in ([sample(1, 15)], [sample(2, 15, task="other")]):
+            with self.assertRaises(ValueError):
+                fit_empirical([sample(1, 15)], holdout, cohort="same",
+                              target_per_mille=900, measurement_resolution_ms=1)
 
 
 if __name__ == "__main__":

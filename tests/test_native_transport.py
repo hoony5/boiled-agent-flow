@@ -134,6 +134,13 @@ class TransportTests(unittest.TestCase):
             with self.assertRaisesRegex(EvidenceRagError, "invalid_fixture_port"):
                 _transport.fixture(BODY, port, 100)
 
+    def test_overlong_physical_sse_line_is_rejected(self):
+        raw = b"data: " + b"x" * 10_000_020 + b"\n\n"
+        with server(lambda h: send(h, 200, raw)) as host:
+            with self.assertRaisesRegex(EvidenceRagError, "responses_sse_frame_limit"):
+                request(host, 5000)
+        self.assertEqual(len(host.requests), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

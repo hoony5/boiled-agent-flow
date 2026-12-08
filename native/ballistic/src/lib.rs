@@ -72,6 +72,10 @@ enum Request {
         cohort: String,
         #[serde(default)]
         target_per_mille: Option<u64>,
+        #[serde(default)]
+        empirical: bool,
+        #[serde(default)]
+        measurement_resolution_ms: Option<u64>,
     },
     Adjusted {
         bounds: Bounds,
@@ -213,7 +217,25 @@ pub fn execute(request: Value) -> Result<Value> {
             holdout,
             cohort,
             target_per_mille,
-        } => calibration::fit(training, holdout, &cohort, target_per_mille),
+            empirical,
+            measurement_resolution_ms,
+        } => {
+            if empirical {
+                calibration::empirical(
+                    training,
+                    holdout,
+                    &cohort,
+                    target_per_mille.ok_or("empirical_calibration_target_required")?,
+                    measurement_resolution_ms.ok_or("empirical_measurement_resolution_required")?,
+                )
+            } else {
+                require(
+                    measurement_resolution_ms.is_none(),
+                    "empirical_calibration_mode_required",
+                )?;
+                calibration::fit(training, holdout, &cohort, target_per_mille)
+            }
+        }
         Request::Adjusted { bounds, correction } => {
             Ok(json!(calibration::adjusted(bounds, correction)?))
         }

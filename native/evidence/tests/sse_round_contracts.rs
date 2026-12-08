@@ -56,6 +56,50 @@ fn sse_errors_are_closed_and_redacted() {
         assert!(!e.contains("private"));
     }
 }
+
+#[test]
+fn terminal_failures_cannot_be_deduplicated_or_smuggled() {
+    for (code, category) in [
+        ("rate_limit_exceeded", "rate_limit"),
+        ("insufficient_quota", "quota"),
+        ("server_error", "provider_server"),
+        ("invalid_api_key", "authorization"),
+        ("model_not_found", "model_unavailable"),
+        ("unsupported_parameter", "invalid_request"),
+        ("arbitrary_private_value", "error"),
+    ] {
+        let mut raw = frame(json!({"type":"response.created","sequence_number":1}));
+        raw.extend(frame(
+            json!({"type":"error","sequence_number":1,"code":code,"message":"private details"}),
+        ));
+        raw.extend(frame(json!({"type":"response.completed","sequence_number":2,"response":{"status":"completed"}})));
+        assert_eq!(
+            sse::replay(&raw, &[0.0, 0.1, 0.2, 0.3]).unwrap_err(),
+            format!("responses_sse_terminal_failure:{category}")
+        );
+    }
+    let raw = b"data: {\"type\":\"error\",\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n";
+    assert_eq!(
+        sse::replay(raw, &[0.0, 0.1]).unwrap_err(),
+        "responses_sse_invalid_json"
+    );
+    let mut raw = frame(json!({"type":"response.completed","response":null}));
+    raw.extend(frame(
+        json!({"type":"response.completed","response":{"status":"completed"}}),
+    ));
+    assert_eq!(
+        sse::replay(&raw, &[0.0, 0.1, 0.2]).unwrap_err(),
+        "responses_sse_invalid_completion"
+    );
+    let mut raw = frame(json!({"type":"response.created","sequence_number":1}));
+    raw.extend(frame(
+        json!({"type":"response.completed","sequence_number":1,"response":{"status":"completed"}}),
+    ));
+    assert_eq!(
+        sse::replay(&raw, &[0.0, 0.1, 0.2]).unwrap_err(),
+        "responses_sse_duplicate_completion_sequence"
+    );
+}
 #[test]
 fn repeated_completion_is_rejected() {
     let mut raw = frame(json!({"type":"response.completed","response":{"status":"completed"}}));

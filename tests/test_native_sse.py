@@ -66,6 +66,22 @@ class NativeSseTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceRagError, "^responses_sse_terminal_failure:failed$"):
             _sse.consume(source(), lambda: 0.0)
 
+    def test_duplicate_failure_sequence_cannot_be_hidden(self):
+        data = frame({"type": "response.created", "sequence_number": 1})
+        data += frame({"type": "error", "sequence_number": 1,
+                       "code": "insufficient_quota", "message": "private"})
+        with self.assertRaisesRegex(EvidenceRagError, "^responses_sse_terminal_failure:quota$"):
+            _sse.consume(io.BytesIO(data + completed()), lambda: 0.0)
+
+    def test_duplicate_json_type_and_frame_budget_are_rejected(self):
+        invalid = b'data: {"type":"error","type":"response.created"}\n\n'
+        with self.assertRaisesRegex(EvidenceRagError, "invalid_json"):
+            list(_sse.events(io.BytesIO(invalid)))
+        for lines in ([b"data: " + b"x" * 10_000_001],
+                      [b"data: " + b"x" * 5_000_000] * 2):
+            with self.assertRaisesRegex(EvidenceRagError, "responses_sse_frame_limit"):
+                list(_sse.events(iter(lines)))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -150,7 +150,7 @@ Attempt operations check only host-supplied verified state; null resource ceilin
 | provider_round_summary | rows, tariff, ttl, elapsed_ms |
 | provider_cost_batch | rows: [{usage,tariff,ttl,elapsed_ms}] |
 
-The fixture CLI uses the ordinary bounded JSON request. For streamed inputs the ABI provides two synchronous entry points:
+The fixture CLI uses the ordinary bounded JSON request. Streamed frames are capped at 10,000,000 data bytes; duplicate JSON fields and nonfinite numbers are rejected. Terminal failure is checked before deduplication, and completion requires an object with status completed. For streamed inputs the ABI provides two synchronous entry points:
 
 - evidence_sse_consume(read,clock) returns a JSON envelope with response and summary. The clock callback returns elapsed seconds once per parsed event and once at stream completion.
 - evidence_sse_next(read) returns a JSON envelope with one event or null on EOF or [DONE]. The caller retains the same line iterator between calls.

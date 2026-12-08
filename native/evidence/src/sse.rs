@@ -5,6 +5,8 @@ use crate::common::*;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 
+pub const MAX_FRAME_BYTES: usize = 10_000_000;
+
 pub trait LineSource {
     fn line(&mut self) -> Result<Option<&[u8]>>;
 }
@@ -42,10 +44,16 @@ impl Frames {
                     return self.finish_frame();
                 }
             } else if let Some(part) = line.strip_prefix(b"data:") {
+                let part = part.strip_prefix(b" ").unwrap_or(part);
+                let added = part.len().saturating_add(usize::from(self.buffered));
+                require(
+                    added <= MAX_FRAME_BYTES.saturating_sub(self.data.len()),
+                    "responses_sse_frame_limit",
+                )?;
                 if self.buffered {
                     self.data.push(b'\n');
                 }
-                self.data.extend(part.iter().skip_while(|x| **x == b' '));
+                self.data.extend_from_slice(part);
                 self.buffered = true;
             } else {
                 require(
@@ -68,8 +76,8 @@ impl Frames {
             self.data.clear();
             return Ok(None);
         }
-        let value: Value =
-            serde_json::from_slice(&self.data).map_err(|_| "responses_sse_invalid_json")?;
+        let value =
+            crate::strict_json::parse(&self.data).map_err(|_| "responses_sse_invalid_json")?;
         self.data.clear();
         require(
             value.is_object() && value["type"].is_string(),
@@ -110,8 +118,11 @@ fn output_event(kind: &str) -> bool {
 }
 fn failure(kind: &str, event: &Value) -> Option<&'static str> {
     match kind {
-        "error" => Some("error"),
-        "response.failed" => Some("failed"),
+        "error" => Some(error_category(event["code"].as_str(), "error")),
+        "response.failed" => Some(error_category(
+            event["response"]["error"]["code"].as_str(),
+            "failed",
+        )),
         "response.incomplete" => Some(
             match event["response"]["incomplete_details"]["reason"].as_str() {
                 Some("max_output_tokens") => "incomplete_max_output_tokens",
@@ -120,6 +131,25 @@ fn failure(kind: &str, event: &Value) -> Option<&'static str> {
             },
         ),
         _ => None,
+    }
+}
+
+// Only fixed categories leave the native boundary. Unknown provider fields,
+// error messages, parameter values and response bodies are never echoed.
+fn error_category(code: Option<&str>, fallback: &'static str) -> &'static str {
+    match code {
+        Some("rate_limit_exceeded") => "rate_limit",
+        Some("insufficient_quota" | "billing_hard_limit_reached") => "quota",
+        Some("server_error" | "internal_server_error" | "overloaded") => "provider_server",
+        Some("invalid_api_key" | "invalid_authentication" | "permission_denied") => "authorization",
+        Some("model_not_found" | "model_not_supported") => "model_unavailable",
+        Some(
+            "invalid_request_error"
+            | "invalid_request"
+            | "unsupported_parameter"
+            | "unsupported_value",
+        ) => "invalid_request",
+        _ => fallback,
     }
 }
 #[derive(Default)]
@@ -136,11 +166,19 @@ struct Summary {
 }
 impl Summary {
     fn ingest(&mut self, mut event: Value, elapsed: f64) -> Result<()> {
+        let kind = event["type"].as_str().unwrap();
+        // A terminal failure is never hidden by sequence deduplication.
+        if let Some(reason) = failure(kind, &event) {
+            return Err(format!("responses_sse_terminal_failure:{reason}"));
+        }
         if sequence(&event["sequence_number"]).is_some_and(|n| !self.seen.insert(n)) {
+            require(
+                kind != "response.completed",
+                "responses_sse_duplicate_completion_sequence",
+            )?;
             self.duplicates += 1;
             return Ok(());
         }
-        let kind = event["type"].as_str().unwrap();
         self.count += 1;
         *self.by_type.entry(kind.to_owned()).or_default() += 1;
         let elapsed = millis(elapsed)?;
@@ -152,9 +190,6 @@ impl Summary {
             self.delta_count += 1;
             self.delta_bytes += event["delta"].as_str().map_or(0, |s| s.len() as u64);
         }
-        if let Some(reason) = failure(kind, &event) {
-            return Err(format!("responses_sse_terminal_failure:{reason}"));
-        }
         if kind == "response.completed" {
             require(
                 self.completed.is_none(),
@@ -163,7 +198,8 @@ impl Summary {
             self.completed = event
                 .as_object_mut()
                 .and_then(|o| o.remove("response"))
-                .filter(|v| !v.is_null());
+                .filter(|v| v.is_object() && v["status"] == "completed");
+            require(self.completed.is_some(), "responses_sse_invalid_completion")?;
         }
         Ok(())
     }

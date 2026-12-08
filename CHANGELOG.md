@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add opt-in, training-only empirical Ballistic interval candidates with exact task/bounds cohorts, independent holdout reporting and no execution authority.
+- Bound SSE frames and physical transport lines; reject duplicate JSON keys, invalid terminal completion and sequence-hidden failures with fixed redacted categories.
+- Add a separately pinned literal-loopback TLS authority fixture with per-call test CA trust and unchanged production verification.
+- Add generated Rust property regressions and preserve existing example-based suites; new dependencies are test-only.
+
 - Read artifact bytes and their SHA-256 receipt from one bounded native snapshot; optionally validate a pinned receipt and strict JSON before returning bytes. Keep the JSON CLI contract unchanged.
 
 - Cache only successful owned Job drain verification and permanently deny spawn/resume after stop, including unverified stop.

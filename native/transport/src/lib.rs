@@ -16,6 +16,7 @@ use std::{
 const ORIGIN: &str = "https://api.openai.com/v1/responses";
 const NETWORK: &str = "queue_provider_responses_transport_error";
 const LIMIT: &str = "queue_provider_responses_runtime_limit";
+const MAX_SSE_LINE_BYTES: usize = sse::MAX_FRAME_BYTES + b"data: \r\n".len();
 struct Stream<R> {
     reader: BufReader<R>,
     line: Vec<u8>,
@@ -24,13 +25,19 @@ struct Stream<R> {
 impl<R: Read> LineSource for Stream<R> {
     fn line(&mut self) -> Result<Option<&[u8]>> {
         self.line.clear();
-        let n = self.reader.read_until(b'\n', &mut self.line).map_err(|_| {
-            if expired(self.deadline) {
-                LIMIT
-            } else {
-                NETWORK
-            }
-        })?;
+        let n = self
+            .reader
+            .by_ref()
+            .take((MAX_SSE_LINE_BYTES + 1) as u64)
+            .read_until(b'\n', &mut self.line)
+            .map_err(|_| {
+                if expired(self.deadline) {
+                    LIMIT
+                } else {
+                    NETWORK
+                }
+            })?;
+        require(n <= MAX_SSE_LINE_BYTES, "responses_sse_frame_limit")?;
         require(!expired(self.deadline), LIMIT)?;
         Ok((n != 0).then_some(self.line.as_slice()))
     }

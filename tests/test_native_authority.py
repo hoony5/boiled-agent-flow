@@ -75,3 +75,18 @@ class AuthorityTests(unittest.TestCase):
                 with self.assertRaisesRegex(EvidenceRagError, "invalid_admin_route"):
                     _authority.admin_fixture("/v1/organization/costs"+suffix, host.server_port, 3000)
         self.assertEqual(host.calls, [])
+
+    def test_tls_fixture_cannot_expand_production_trust(self):
+        for url in ("https://example.invalid:443" + PATH,
+                    "https://localhost:4567" + PATH,
+                    "https://127.0.0.1" + PATH,
+                    "http://127.0.0.1:4567" + PATH):
+            with self.assertRaisesRegex(EvidenceRagError, "invalid_auth_"):
+                _authority.auth_tls_fixture(url, url, TOKEN, b"invalid", 100)
+        url = "https://127.0.0.1:4567" + PATH
+        with self.assertRaisesRegex(EvidenceRagError, "invalid_auth_authority_pin"):
+            _authority.auth_tls_fixture(url, "https://example.invalid" + PATH,
+                                        TOKEN, b"invalid", 100)
+        for ca in (b"", b"x" * 16385):
+            with self.assertRaisesRegex(EvidenceRagError, "invalid_auth_tls_fixture_ca"):
+                _authority.auth_tls_fixture(url, url, TOKEN, ca, 100)

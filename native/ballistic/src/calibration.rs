@@ -146,6 +146,16 @@ fn run_coverage(rows: &[Sample], max: u64) -> Value {
     json!({"count":values.len(),"covered":values.iter().filter(|x|**x<=max).count()})
 }
 fn ranked(train: &[Sample], test: &[Sample], cohort: &str, target: u64) -> Result<Value> {
+    ranked_with_resolution(train, test, cohort, target, 0)
+}
+
+fn ranked_with_resolution(
+    train: &[Sample],
+    test: &[Sample],
+    cohort: &str,
+    target: u64,
+    resolution: u64,
+) -> Result<Value> {
     require(target > 0 && target < 1000, "invalid_calibration_target")?;
     let scores = scores(train);
     let rank = (add(scores.len() as u64, 1)?
@@ -153,7 +163,7 @@ fn ranked(train: &[Sample], test: &[Sample], cohort: &str, target: u64) -> Resul
         .ok_or("duration_overflow")?)
     .div_ceil(1000);
     let c = if rank <= scores.len() as u64 && !test.is_empty() {
-        let e = scores[rank as usize - 1];
+        let e = add(scores[rank as usize - 1], resolution)?;
         Some(Correction {
             lower_expansion_ms: e,
             upper_expansion_ms: e,
@@ -177,6 +187,15 @@ pub fn fit(
     cohort: &str,
     target: Option<u64>,
 ) -> Result<Value> {
+    let (train, test) = separated(training, holdout, cohort)?;
+    fit_separated(&train, &test, cohort, target)
+}
+
+fn separated(
+    training: Vec<Sample>,
+    holdout: Vec<Sample>,
+    cohort: &str,
+) -> Result<(Vec<Sample>, Vec<Sample>)> {
     require(!cohort.is_empty(), "calibration_cohort_required")?;
     let train = unique(training, cohort)?;
     let test = unique(holdout, cohort)?;
@@ -188,14 +207,128 @@ pub fn fit(
         sources(&train).is_disjoint(&sources(&test)),
         "calibration_source_leakage",
     )?;
+    Ok((train, test))
+}
+
+fn fit_separated(
+    train: &[Sample],
+    test: &[Sample],
+    cohort: &str,
+    target: Option<u64>,
+) -> Result<Value> {
     let mut report = if let Some(t) = target {
-        ranked(&train, &test, cohort, t)?
+        ranked(train, test, cohort, t)?
     } else {
-        base(&train, &test, cohort)?
+        base(train, test, cohort)?
     };
     report["statistical_confidence"] = Value::Null;
     report["automatic_plan_revision"] = json!(false);
     report["training_sha256"] = json!(digest(&json!(train)));
     report["holdout_sha256"] = json!(digest(&json!(test)));
     Ok(report)
+}
+
+/// Recenter on a training-only median, then use the existing ranked
+/// residual expansion. This is a descriptive alternative to the frozen
+/// declared interval, not a plan revision or a guaranteed confidence band.
+pub fn empirical(
+    training: Vec<Sample>,
+    holdout: Vec<Sample>,
+    cohort: &str,
+    target: u64,
+    resolution: u64,
+) -> Result<Value> {
+    let (train, test) = separated(training, holdout, cohort)?;
+    let baseline = fit_separated(&train, &test, cohort, Some(target))?;
+    let Some(first) = train.first().or_else(|| test.first()) else {
+        return Ok(empirical_report(
+            baseline,
+            None,
+            None,
+            "INSUFFICIENT_EVIDENCE",
+        ));
+    };
+    require(
+        train
+            .iter()
+            .chain(&test)
+            .all(|s| s.task_id == first.task_id && s.declared == first.declared),
+        "empirical_calibration_exact_task_and_bounds_required",
+    )?;
+    if train.is_empty() || test.is_empty() {
+        return Ok(empirical_report(
+            baseline,
+            None,
+            None,
+            "INSUFFICIENT_EVIDENCE",
+        ));
+    }
+    let mut observed: Vec<_> = train.iter().map(|s| s.observed_ms).collect();
+    observed.sort_unstable();
+    let center = observed[(observed.len() - 1) / 2];
+    let point = Bounds::new(center, Some(center))?;
+    let centered = |rows: Vec<Sample>| {
+        rows.into_iter()
+            .map(|s| Sample {
+                declared: point,
+                ..s
+            })
+            .collect::<Vec<_>>()
+    };
+    let candidate = ranked_with_resolution(
+        &centered(train),
+        &centered(test),
+        cohort,
+        target,
+        resolution,
+    )?;
+    let correction: Option<Correction> = decode(candidate["correction"].clone())?;
+    let Some(correction) = correction else {
+        return Ok(empirical_report(
+            baseline,
+            Some(center),
+            None,
+            "INSUFFICIENT_RANK_EVIDENCE",
+        ));
+    };
+    let bounds = adjusted(point, Some(correction))?;
+    let status = candidate_status(&baseline, &candidate);
+    Ok(empirical_report(
+        baseline,
+        Some(center),
+        Some(json!({
+            "bounds_ms":bounds,"rank":candidate["rank"],"measurement_resolution_ms":resolution,
+            "holdout":candidate["holdout_adjusted"],
+            "holdout_total_width_ms":candidate["holdout_total_width_ms"]["adjusted"],
+            "holdout_run_coverage":candidate["holdout_run_coverage"]["adjusted"],
+        })),
+        status,
+    ))
+}
+
+fn candidate_status(baseline: &Value, candidate: &Value) -> &'static str {
+    let actual = &candidate["holdout_adjusted"];
+    let baseline_width = &baseline["holdout_total_width_ms"]["baseline"];
+    let candidate_width = &candidate["holdout_total_width_ms"]["adjusted"];
+    if actual["covered"] == actual["count"]
+        && candidate_width.as_u64().unwrap() < baseline_width.as_u64().unwrap()
+        && actual["total_outside_ms"] == json!(0)
+    {
+        "CANDIDATE_NARROWER_WITH_HOLDOUT_COVERAGE"
+    } else {
+        "CANDIDATE_NOT_VALIDATED_ON_HOLDOUT"
+    }
+}
+
+fn empirical_report(
+    baseline: Value,
+    center: Option<u64>,
+    candidate: Option<Value>,
+    status: &str,
+) -> Value {
+    json!({"schema_version":"ballistic-empirical-calibration.v1",
+        "status":status,"training_median_ms":center,"candidate":candidate,
+        "declared_baseline":baseline,"statistical_confidence":null,
+        "exchangeability_verified":false,"automatic_plan_revision":false,
+        "execution_authorized":false})
 }

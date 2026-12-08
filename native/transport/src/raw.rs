@@ -116,6 +116,7 @@ fn send(
     key: &str,
     body: &[u8],
     ms: u64,
+    tls: ureq::tls::TlsConfig,
 ) -> Result<(Response<Body>, Option<Instant>)> {
     require(
         !key.is_empty() && key.bytes().all(|b| (33..=126).contains(&b)),
@@ -127,7 +128,7 @@ fn send(
     )?;
     let limit = timeout(ms);
     let end = deadline(limit)?;
-    let client = agent(limit, ureq::tls::TlsConfig::default());
+    let client = agent(limit, tls);
     let mut authorization = HeaderValue::from_str(&format!("Bearer {key}"))
         .map_err(|_| "invalid_transport_credential")?;
     authorization.set_sensitive(true);
@@ -186,6 +187,15 @@ fn register(response: Response<Body>, end: Option<Instant>) -> Result<Value> {
     Ok(json!({"handle":key,"status":status,"content_type":content,"request_id":request_id}))
 }
 pub(crate) fn authority_get(url: &str, key: &str, ms: u64, no_store: bool) -> Result<Value> {
+    authority_get_with_tls(url, key, ms, no_store, ureq::tls::TlsConfig::default())
+}
+pub(crate) fn authority_get_with_tls(
+    url: &str,
+    key: &str,
+    ms: u64,
+    no_store: bool,
+    tls: ureq::tls::TlsConfig,
+) -> Result<Value> {
     require(ms > 0 && ms <= 30_000, "invalid_authority_timeout")?;
     let m = Metadata {
         method: "GET",
@@ -195,7 +205,7 @@ pub(crate) fn authority_get(url: &str, key: &str, ms: u64, no_store: bool) -> Re
         client_id: None,
         cache_control: no_store.then_some("no-store"),
     };
-    let (response, end) = send(url, &m, key, b"", ms)?;
+    let (response, end) = send(url, &m, key, b"", ms, tls)?;
     register(response, end)
 }
 fn open(raw: &[u8], body: &[u8], key: &str, ms: u64, fixture: Option<u16>) -> Result<Value> {
@@ -206,7 +216,14 @@ fn open(raw: &[u8], body: &[u8], key: &str, ms: u64, fixture: Option<u16>) -> Re
         Some(_) => return Err("invalid_fixture_port".into()),
         None => BASE.to_owned(),
     };
-    let (response, end) = send(&format!("{}{}", origin, m.path), &m, key, body, ms)?;
+    let (response, end) = send(
+        &format!("{}{}", origin, m.path),
+        &m,
+        key,
+        body,
+        ms,
+        ureq::tls::TlsConfig::default(),
+    )?;
     register(response, end)
 }
 fn close(handle: u64) -> Result<()> {
