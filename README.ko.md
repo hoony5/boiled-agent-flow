@@ -137,11 +137,15 @@ native/evidence/target/release/boiled-evidence --help
 native/evidence/target/release/boiled-evidence rag build --db local-output/index.sqlite3 --root skills --source skills/ballistic/SKILL.md
 native/evidence/target/release/boiled-evidence rag search --db local-output/index.sqlite3 --root skills --query "Ballistic execution"
 native/evidence/target/release/boiled-evidence rag verify --db local-output/index.sqlite3 --root skills
+native/evidence/target/release/boiled-evidence qa counts --report report.xml --format junit
+native/evidence/target/release/boiled-evidence artifact --run local-run --relative result.bin
 native/evidence/target/release/boiled-evidence fixture --out local-fixture
 native/evidence/target/release/boiled-evidence compare --suite local-fixture/suite.json --suite-sha256 EXPECTED_SHA256
 ~~~
 
 비교용 SHA-256은 신뢰할 수 있는 별도 영수증에서 얻는다. 예제는 로컬 합성 평가이며 모델 호출은 없다.
+
+고정된 SHA-256을 이용한 QA 평가와 원본 바이트 산출물 추출은 [네이티브 CLI 명령](native/evidence/README.md#named-native-commands-v0220)을 참고한다. 단순 테스트 수 집계는 수용 증거가 아니며, 고정된 평가 결과의 실패 항목을 확인해야 한다.
 
 ### 네이티브 계약과 검증
 

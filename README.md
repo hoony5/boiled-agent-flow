@@ -137,11 +137,15 @@ native/evidence/target/release/boiled-evidence --help
 native/evidence/target/release/boiled-evidence rag build --db local-output/index.sqlite3 --root skills --source skills/ballistic/SKILL.md
 native/evidence/target/release/boiled-evidence rag search --db local-output/index.sqlite3 --root skills --query "Ballistic execution"
 native/evidence/target/release/boiled-evidence rag verify --db local-output/index.sqlite3 --root skills
+native/evidence/target/release/boiled-evidence qa counts --report report.xml --format junit
+native/evidence/target/release/boiled-evidence artifact --run local-run --relative result.bin
 native/evidence/target/release/boiled-evidence fixture --out local-fixture
 native/evidence/target/release/boiled-evidence compare --suite local-fixture/suite.json --suite-sha256 EXPECTED_SHA256
 ~~~
 
 Obtain the expected suite SHA-256 from a trusted receipt, not an untrusted replacement. Fixture evaluation is synthetic and local.
+
+For pinned local QA and byte-exact artifact export, see the [native CLI commands](native/evidence/README.md#named-native-commands-v0220). QA counts alone are not acceptance evidence; inspect the failed checks in a pinned evaluation.
 
 ### Native contracts and verification
 

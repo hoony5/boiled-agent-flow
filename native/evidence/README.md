@@ -198,4 +198,16 @@ The ABI evidence_worker_log(input,len) accepts a borrowed readable raw log byte 
 
 ## Named native commands (v0.22.0)
 
-Run boiled-evidence --help for rag build/search/verify/info, compare and fixture. Named commands return JSON values; JSON stdin retains the original envelope. Rust hosts can call store and retrieval directly with explicit roots, bounded candidate limits and custom ranked assembly. No interpreter package is distributed.
+Run `boiled-evidence --help` for RAG, QA, artifact, compare and fixture commands. Named commands return JSON values; JSON stdin retains the original envelope. Rust hosts can call store and retrieval directly with explicit roots, bounded candidate limits and custom ranked assembly. No interpreter package is distributed.
+
+```sh
+boiled-evidence qa counts --report report.xml --format junit
+boiled-evidence qa report --report report.xml --sha256 TRUSTED_SHA256 --format junit --case case --required a --required b
+boiled-evidence qa declarative --workspace worker --rubric rubric.json --sha256 TRUSTED_SHA256 --case case --required ac
+boiled-evidence artifact --run local-run --relative result.bin
+boiled-evidence artifact --run local-run --relative result.bin --sha256 TRUSTED_SHA256 --out export.bin
+```
+
+Both QA report formats, `junit` and `trx`, use the same bounded native parser. Repeat `--required` for every exact expected test or acceptance ID. Counts do not establish provenance, and exit 0 only means the operation completed: inspect `failed` for the pinned QA commands. The rubric must be outside the worker workspace.
+
+Artifact export reads the same guarded snapshot used for its SHA-256 receipt. If supplied, the trusted SHA-256 must match before output creation. The optional output is an exclusive new file containing exact original bytes, not Base64; existing files are never overwritten. Omitting the output returns only the receipt. The caller authorizes both input and destination paths; a successful receipt does not independently establish acceptance.

@@ -1,5 +1,5 @@
 //! Human-facing CLI for the same native operations as the JSON interface.
-use crate::{common::*, paired, paired_fixture, retrieval, store};
+use crate::{artifact, common::*, paired, paired_fixture, qa, reports, retrieval, store};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -13,6 +13,10 @@ const HELP: &str = "boiled-evidence [JSON stdin]\n\
     boiled-evidence rag search --db FILE --query TEXT [--root DIR...] [--owner NAME...] [--dimension NAME...] [--budget-bytes N] [--full-content]\n\
     boiled-evidence rag verify --db FILE [--root DIR...]\n\
     boiled-evidence rag info --db FILE\n\
+    boiled-evidence qa counts --report FILE --format junit|trx\n\
+    boiled-evidence qa report --report FILE --sha256 HEX --format junit|trx --case ID --required ID...\n\
+    boiled-evidence qa declarative --workspace DIR --rubric FILE --sha256 HEX --case ID --required ID...\n\
+    boiled-evidence artifact --run DIR --relative PATH [--sha256 HEX] [--out NEW_FILE]\n\
     boiled-evidence compare --suite FILE --suite-sha256 HEX [--out FILE]\n\
     boiled-evidence fixture --out NEW_DIRECTORY";
 
@@ -182,11 +186,85 @@ fn rag(args: &[String]) -> Result<Value> {
     }
 }
 
+fn local_qa(args: &[String]) -> Result<Value> {
+    let (action, args) = args.split_first().ok_or("missing_qa_action")?;
+    match action.as_str() {
+        "counts" => {
+            let o = Options::parse(args, &["--report", "--format"], &[], false)?;
+            let format = o.required("--format")?;
+            let raw = qa::file(Path::new(o.required("--report")?), 2_000_000)?;
+            reports::report_counts(&raw, format)
+        }
+        "report" => {
+            let o = Options::parse(
+                args,
+                &["--report", "--sha256", "--format", "--case", "--required"],
+                &["--required"],
+                false,
+            )?;
+            reports::evaluate(reports::Report {
+                report_file: o.required("--report")?.into(),
+                report_sha: o.required("--sha256")?.into(),
+                case_id: o.required("--case")?.into(),
+                required: o.many("--required"),
+                fmt: o.required("--format")?.into(),
+            })
+        }
+        "declarative" => {
+            let o = Options::parse(
+                args,
+                &[
+                    "--workspace",
+                    "--rubric",
+                    "--sha256",
+                    "--case",
+                    "--required",
+                ],
+                &["--required"],
+                false,
+            )?;
+            qa::declarative(qa::Declarative {
+                workspace: o.required("--workspace")?.into(),
+                rubric_file: o.required("--rubric")?.into(),
+                rubric_sha: o.required("--sha256")?.into(),
+                case_id: o.required("--case")?.into(),
+                required: o.many("--required"),
+            })
+        }
+        _ => Err("invalid_qa_action".into()),
+    }
+}
+
+fn artifact_command(args: &[String]) -> Result<Value> {
+    let o = Options::parse(
+        args,
+        &["--run", "--relative", "--sha256", "--out"],
+        &[],
+        false,
+    )?;
+    let run = Path::new(o.required("--run")?);
+    let relative = o.required("--relative")?;
+    let pin = o.optional("--sha256");
+    require(pin.is_none_or(digest_ok), "invalid_artifact_sha256")?;
+    let snapshot = artifact::read_owned(run, relative, None, false)?;
+    let (digest, raw) = snapshot.split_at(64);
+    let digest = std::str::from_utf8(digest).map_err(|_| "invalid_artifact_digest")?;
+    require(pin.is_none_or(|p| p == digest), "artifact_receipt_drift")?;
+    if let Some(out) = o.optional("--out") {
+        let mut file = io(OpenOptions::new().write(true).create_new(true).open(out))?;
+        io(file.write_all(raw))?;
+        io(file.sync_all())?;
+    }
+    Ok(json!({"path":relative,"size":raw.len(),"sha256":digest}))
+}
+
 /// Named commands retain the old result shapes. JSON stdin keeps its envelope.
 pub fn run(args: &[String]) -> Result<Value> {
     let (action, args) = args.split_first().ok_or("missing_cli_action")?;
     match action.as_str() {
         "rag" => rag(args),
+        "qa" => local_qa(args),
+        "artifact" => artifact_command(args),
         "compare" => {
             let o = Options::parse(args, &["--suite", "--suite-sha256", "--out"], &[], false)?;
             let value = paired::compare(

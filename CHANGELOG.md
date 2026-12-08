@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add direct native QA report counts, pinned report/rubric evaluation and byte-exact artifact receipt/export commands, retaining existing JSON and C ABI contracts. Artifact export supports trusted SHA-256 verification and exclusive output creation.
+
 ## v0.22.0 — Rust-only public distribution
 
 - Remove all 58 tracked Python source, adapter, test and example files and Python packaging; retain historical tags.

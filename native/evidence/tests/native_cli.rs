@@ -32,6 +32,139 @@ fn path(p: &Path) -> &str {
 }
 
 #[test]
+fn native_qa_commands_use_pinned_files_and_exact_ids() {
+    let d = tempfile::tempdir().unwrap();
+    let report = d.path().join("report.xml");
+    let raw =
+        b"<testsuite><testcase name=\"a\"/><testcase name=\"b\"><skipped/></testcase></testsuite>";
+    fs::write(&report, raw).unwrap();
+    let counts = run(
+        &[
+            "qa",
+            "counts",
+            "--report",
+            path(&report),
+            "--format",
+            "junit",
+        ],
+        None,
+        0,
+    );
+    assert_eq!(
+        counts,
+        json!({"passed":1,"failed":0,"skipped":1,"executed":1})
+    );
+    let digest = sha(raw);
+    let args = [
+        "qa",
+        "report",
+        "--report",
+        path(&report),
+        "--sha256",
+        &digest,
+        "--format",
+        "junit",
+        "--case",
+        "case",
+        "--required",
+        "a",
+        "--required",
+        "b",
+    ];
+    let result = run(&args, None, 0);
+    assert_eq!(result["passed"], 1);
+    assert_eq!(result["failed"], 1);
+    assert_eq!(result["independent_product_qa"], false);
+    assert_eq!(result["tests_executed_by_importer"], false);
+    let request = json!({"op":"qa_report","report_file":report,"report_sha":digest,
+        "case_id":"case","required":["a","b"],"fmt":"junit"})
+    .to_string();
+    assert_eq!(run(&[], Some(request.as_bytes()), 0)["result"], result);
+    let mut wrong_id = args;
+    wrong_id[13] = "c";
+    assert_eq!(
+        run(&wrong_id, None, 2)["reason"],
+        "qa_report_test_identity_mismatch"
+    );
+    fs::write(&report, b"<testsuite><testcase name=\"a\"/></testsuite>").unwrap();
+    assert_eq!(run(&args, None, 2)["reason"], "qa_test_report_hash_drift");
+
+    let workspace = d.path().join("worker");
+    fs::create_dir(&workspace).unwrap();
+    fs::write(workspace.join("out.txt"), b"verified").unwrap();
+    let rubric = d.path().join("rubric.json");
+    let spec = json!({"version":"benchmark-declarative-qa.v1","cases":{"case":[
+        {"id":"ac","path":"out.txt","operator":"exact_text","expected":"verified"}]}})
+    .to_string();
+    fs::write(&rubric, &spec).unwrap();
+    let pin = sha(spec.as_bytes());
+    let args = [
+        "qa",
+        "declarative",
+        "--workspace",
+        path(&workspace),
+        "--rubric",
+        path(&rubric),
+        "--sha256",
+        &pin,
+        "--case",
+        "case",
+        "--required",
+        "ac",
+    ];
+    let result = run(&args, None, 0);
+    assert_eq!(result["passed"], 1);
+    assert_eq!(result["failed"], 0);
+    assert_eq!(result["independent_product_qa"], false);
+    fs::write(workspace.join("out.txt"), b"not verified").unwrap();
+    assert_eq!(run(&args, None, 0)["failed"], 1);
+}
+
+#[test]
+fn artifact_command_exports_one_pinned_snapshot_without_overwrite() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("run");
+    let artifacts = root.join("artifacts");
+    fs::create_dir_all(&artifacts).unwrap();
+    let raw: Vec<u8> = (0..=255).collect();
+    fs::write(artifacts.join("payload.bin"), &raw).unwrap();
+    let out = d.path().join("export.bin");
+    let pin = sha(&raw);
+    let args = [
+        "artifact",
+        "--run",
+        path(&root),
+        "--relative",
+        "payload.bin",
+        "--sha256",
+        &pin,
+        "--out",
+        path(&out),
+    ];
+    let receipt = run(&args, None, 0);
+    assert_eq!(
+        receipt,
+        json!({"path":"payload.bin","size":raw.len(),"sha256":pin})
+    );
+    assert_eq!(fs::read(&out).unwrap(), raw);
+    assert_eq!(run(&args[..7], None, 0), receipt);
+    run(&args, None, 2);
+    assert_eq!(fs::read(&out).unwrap(), raw);
+    let missing = d.path().join("not-created.bin");
+    let mut drift = args;
+    let wrong_pin = "0".repeat(64);
+    drift[6] = &wrong_pin;
+    drift[8] = path(&missing);
+    assert_eq!(run(&drift, None, 2)["reason"], "artifact_receipt_drift");
+    assert!(!missing.exists());
+    let mut unsafe_path = args;
+    unsafe_path[4] = "../payload.bin";
+    unsafe_path[8] = path(&missing);
+    assert_eq!(run(&unsafe_path, None, 2)["reason"], "unsafe_artifact_path");
+    assert!(!missing.exists());
+}
+
+#[test]
 fn native_rag_build_search_verify_and_info() {
     let d = tempfile::tempdir().unwrap();
     let root = d.path().join("knowledge");
