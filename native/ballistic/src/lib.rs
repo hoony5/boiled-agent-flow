@@ -104,11 +104,37 @@ fn numeric_max<'a>(values: impl IntoIterator<Item = &'a Value>) -> Result<Value>
     for v in values {
         let n = v.as_f64().ok_or("invalid_duration_bounds")?;
         require(n.is_finite() && n >= 0.0, "invalid_duration_bounds")?;
-        if max.as_ref().is_none_or(|m| n > m.as_f64().unwrap()) {
+        if max.as_ref().is_none_or(|m| numeric_greater(v, m)) {
             max = Some(v.clone());
         }
     }
     Ok(max.unwrap_or(json!(0)))
+}
+
+// Both operands have already been checked as finite, nonnegative numbers.
+// Compare integers before any conversion that could erase low bits.
+fn numeric_greater(a: &Value, b: &Value) -> bool {
+    use std::cmp::Ordering;
+    match (a.as_u64(), b.as_u64()) {
+        (Some(a), Some(b)) => a > b,
+        (Some(a), None) => integer_float_cmp(a, b.as_f64().unwrap()) == Ordering::Greater,
+        (None, Some(b)) => integer_float_cmp(b, a.as_f64().unwrap()) == Ordering::Less,
+        (None, None) => a.as_f64().unwrap() > b.as_f64().unwrap(),
+    }
+}
+
+fn integer_float_cmp(n: u64, f: f64) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    if f >= u64::MAX as f64 {
+        return Ordering::Less;
+    }
+    n.cmp(&(f as u64)).then_with(|| {
+        if f.fract() > 0.0 {
+            Ordering::Less
+        } else {
+            Ordering::Equal
+        }
+    })
 }
 fn legacy_window(duration: Value, parents: Vec<Value>) -> Result<Value> {
     let lo = numeric_max(parents.iter().map(|p| &p["earliest_finish"]))?;

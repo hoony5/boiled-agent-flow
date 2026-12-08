@@ -204,6 +204,39 @@ fn checked_overflow_and_unknown() {
     );
     assert_eq!(r["optimization"]["termination"], "UNKNOWN_DURATION");
     assert_eq!(r["optimality_proven"], false);
+    exact_legacy_window_boundary();
+}
+
+fn exact_legacy_window_boundary() {
+    for (a, b, expected) in [
+        (
+            json!(1u64 << 53),
+            json!((1u64 << 53) + 1),
+            json!((1u64 << 53) + 1),
+        ),
+        (
+            json!((1u64 << 53) + 1),
+            json!((1u64 << 53) as f64),
+            json!((1u64 << 53) + 1),
+        ),
+        (
+            json!(u64::MAX),
+            json!(u64::MAX as f64),
+            json!(u64::MAX as f64),
+        ),
+        (json!(0), json!(0.5), json!(0.5)),
+    ] {
+        for (first, second) in [(&a, &b), (&b, &a)] {
+            let r = run(
+                "window",
+                json!({"duration":{"lower":0,"upper":null},
+                "parents":[{"earliest_finish":first,"latest_finish":first},
+                           {"earliest_finish":second,"latest_finish":second}]}),
+            );
+            assert_eq!(r["earliest_start"], expected);
+            assert!(r["latest_finish"].is_null());
+        }
+    }
 }
 #[test]
 fn digest_is_ascii_canonical() {
