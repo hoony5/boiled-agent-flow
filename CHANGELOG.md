@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0
+
+- Exact distinct-descendant DAG dispatch priority with reverse-topological bitset union and sparse fallback; native occupancy projection.
+- Generic count/cause-based model routing using host-supplied frozen model policy.
+- Single-pass native worker log diagnostics, observed token counters, byte-exact SHA and pending-review exit classification; borrowed log ABI.
+- Preserve actual process creation/termination, ownership, resource admission and independent QA in the host. No new external dependency versions or actual provider calls.
+
 ## 0.17.0
 
 - Separate native read-only admin Costs/project and trusted AuthServer validation transports, with exact routes/pins and no redirect or proxy.

@@ -27,3 +27,5 @@ The v0.15.0 raw streaming transport supports only the listed fixed-origin Batch/
 The v0.16.0 native transport also supports the fixed Responses input-token count route. Never interpret a count as invoice verification. Do not route organization Costs or external AuthServer through the generic Responses client; their trust contracts differ.
 
 Use the v0.17.0 read-only authority entry points only with the correct host-approved credential and trusted AuthServer URL pin. Keep session/tenant and invoice rules in their existing owners; never interpret an admin aggregate as per-call billing. Native dependency partition and phase guards retain external evidence and deferred AC obligations.
+
+Use v0.18.0 dispatch_priority/dispatch_occupancy and adaptive_route only as projections of verified host inputs. Preserve resource and Ballistic gates, actual authorization, receipt provenance and manager grade. Use worker_log_diagnose or the borrowed log ABI on owned bytes; retain missing usage and pending-review states. Actual OS process ownership, termination and independent QA remain with the host.

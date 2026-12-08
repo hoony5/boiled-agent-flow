@@ -112,6 +112,16 @@ def lock_request(**fields):
     return _result(_invoke(library, payload, fn))
 
 
+def worker_log(raw):
+    if not isinstance(raw, bytes):
+        raise EvidenceRagError("invalid_worker_log_bytes")
+    library = _load()
+    fn = library.evidence_worker_log
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    fn.restype = ctypes.c_void_p
+    return _result(_invoke(library, raw, fn))
+
+
 def read_owned(path, maximum, *, strict_json=False):
     library = _load()
     fn = library.evidence_owned_read

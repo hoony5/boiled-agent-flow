@@ -1,6 +1,8 @@
 //! Offline evidence and local QA. No models or arbitrary command execution.
+pub mod adaptive;
 pub mod artifact;
 pub mod common;
+pub mod dispatch;
 pub mod fencing;
 pub mod graph;
 pub mod journal;
@@ -23,6 +25,7 @@ pub mod skill_rank;
 pub mod sse;
 pub mod store;
 pub mod strict_json;
+pub mod worker_observation;
 pub mod writer_lock;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use common::*;
@@ -71,6 +74,11 @@ pub fn execute(mut request: Value) -> Result<Value> {
         .ok_or("invalid_operation")?;
     let v = &request;
     match op.as_str() {
+        "dispatch_priority" => dispatch::priority(&v["tasks"]),
+        "dispatch_occupancy" => dispatch::occupancy(arr(v, "rows")?, &strings(&v["actors"])?),
+        "adaptive_route" => adaptive::route(v),
+        "worker_log_diagnose" => Ok(worker_observation::diagnose(&raw_bytes(v)?)),
+        "worker_exit_status" => worker_observation::exit_status(v),
         "dependency_partition" => graph::partition(&v["tasks"]),
         "verification_schedule" => {
             graph::verification_schedule(arr(v, "tasks")?)?;
@@ -506,4 +514,29 @@ pub unsafe extern "C" fn evidence_free(ptr: *mut c_char) {
     if !ptr.is_null() {
         drop(unsafe { CString::from_raw(ptr) });
     }
+}
+/// # Safety
+/// Input points to len readable log bytes, retained until return. Unlike the
+/// JSON request API, this borrowed byte span has no implicit log size cap.
+/// The host checks ownership and its configured resource limits first.
+/// Free returned JSON with evidence_free.
+#[no_mangle]
+pub unsafe extern "C" fn evidence_worker_log(input: *const u8, len: usize) -> *mut c_char {
+    let result = std::panic::catch_unwind(|| {
+        require(
+            !input.is_null() && len <= isize::MAX as usize,
+            "invalid_input_buffer",
+        )?;
+        Ok::<Value, String>(worker_observation::diagnose(unsafe {
+            std::slice::from_raw_parts(input, len)
+        }))
+    });
+    let reply = match result {
+        Ok(Ok(v)) => json!({"ok":true,"result":v}),
+        Ok(Err(e)) => json!({"ok":false,"error":e}),
+        Err(_) => json!({"ok":false,"error":"internal_native_error"}),
+    };
+    CString::new(reply.to_string())
+        .expect("JSON has no literal NUL")
+        .into_raw()
 }

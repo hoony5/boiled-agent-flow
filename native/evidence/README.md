@@ -178,3 +178,19 @@ The v0.14.0 HTTP/SSE library lives in a separate crate, [native/transport](../tr
 dependency_partition accepts tasks (map of task IDs to dependency ID arrays) and returns internal/external arrays per task, preserving dependency order. The caller retains original task records and verifies every external dependency before admitting delegated work.
 
 verification_schedule accepts tasks (ordered list of id, depends_on and optional verification_phase). Allowed phases are functional, integration, real_usage and secondary. Immediate tasks cannot depend on deferred real_usage/secondary tasks. Deferred tasks remain separate acceptance work, not implicit PASS. The caller owns complete graph validation, actual enablement and final independent acceptance.
+
+## Dispatch, adaptive routing and worker observation (v0.18.0)
+
+| Operation | Request fields besides op |
+|---|---|
+| dispatch_priority | tasks: task ID map with depends_on arrays |
+| dispatch_occupancy | rows: ordered task/status/queue_status/owner facts; actors: ordered slot names |
+| adaptive_route | mode (count or cause), current, attempts, models, legacy, review, max_attempts, blocked (count) or failure_mode, same_evidence, effort (cause) |
+| worker_log_diagnose | raw_base64 (ordinary bounded JSON request) |
+| worker_exit_status | workspace_valid, tool_errors, exit_code |
+
+Priority validates the DAG and sorts by decreasing exact distinct descendant count, then task ID. The dense bitset working set is limited to 32 MiB; larger graphs use iterative sparse traversal with the same semantics. This is a priority projection, not a promise of runtime completion or worker admission. Occupancy excludes known active slots, then reserves one available slot per unknown running owner. The host retains its additional capacity limits, verified dependencies, resource conflicts, Ballistic gates, actual dispatch and single writer.
+
+Adaptive routing uses the host-supplied ordered unique models, historical legacy alias, review model, attempt counter and cause facts. It returns hold, repeat, increase_effort, upgrade or escalate_to_director with the same host policy meanings. A new route is not a provider call, a valid receipt, or authorization. The actual model catalog, verified receipt and manager grade stay in the host.
+
+The ABI evidence_worker_log(input,len) accepts a borrowed readable raw log byte span, valid until synchronous return. It returns the same JSON envelope as evidence_run; release once with evidence_free. Unlike the ordinary JSON request size limit, this span does not impose an additional log size ceiling. Host-owned path/identity checks and configured resource limits apply first. The implementation reads best-effort JSONL, counts actual error events and known completed-turn skill omissions, aggregates observed token counters, and hashes the exact original bytes. Unknown/invalid usage remains unverified and no raw log content is returned. Worker exit classification produces only pending-review outcomes. No process launch, stop, tree kill, authority or acceptance is granted by these operations.

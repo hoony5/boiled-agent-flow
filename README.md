@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.17.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0170).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.18.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0180).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,7 +90,7 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.17.0)
+## Public scope (v0.18.0)
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
 
@@ -116,7 +116,7 @@ This is an offline, provider-independent foundation extracted from the existing 
 
 ## Installation
 
-v0.17.0 adds separate read-only organization Costs/project and AuthServer transport entry points, plus delegation dependency partitioning and verification-phase scheduling guards. Existing dependency versions are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.18.0 adds native DAG priority, slot occupancy, cause-based model routing, worker log/usage diagnostics and pending-review exit classification. Existing external dependency versions are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -301,3 +301,7 @@ The fixed-origin Rust HTTP layer also handles input-token counting and the exist
 ## Native authority transport and scheduling guards (v0.17.0)
 
 The optional transport exposes separate read-only admin and AuthServer entry points, not additional general Responses routes. Admin GET requests are scoped to the fixed OpenAI origin and exact path/query vocabulary. AuthServer requests require a caller-supplied trusted URL pin and verified TLS, or explicitly enabled loopback HTTP with a nonzero port. The host retains real authority, session/tenant matching and exact Decimal cost aggregation. Native delegation dependency partitioning and verification-phase scheduling guards preserve external evidence and deferred acceptance boundaries. [Validation](docs/authority-schedule-rust-migration.md).
+
+## Native dispatch and worker observation (v0.18.0)
+
+The evidence kernel calculates exact distinct descendant priority and actor occupancy, evaluates the existing host-supplied retry/upgrade model ladder, and combines worker log diagnostics, observed usage and byte-exact SHA. Large raw logs use a synchronous borrowed-byte ABI instead of JSON re-encoding. Actual worker spawning, process-tree ownership, termination proof, authorization, journal mutations and independent acceptance remain host-owned. [Migration evidence and measurements](docs/orchestration-rust-migration.md).
