@@ -12,7 +12,7 @@ fn parts(root: &Path, relative: &Path) -> Result<PathBuf> {
     }
     Ok(path)
 }
-fn read_bytes(run: &Path, relative: &str) -> Result<Vec<u8>> {
+fn read_bytes(run: &Path, relative: &str, prefix: usize) -> Result<Vec<u8>> {
     require(
         !relative.is_empty() && !relative.contains('\0'),
         "invalid_artifact_path",
@@ -33,13 +33,14 @@ fn read_bytes(run: &Path, relative: &str) -> Result<Vec<u8>> {
         target.is_file() && absolute(&target)?.starts_with(&root),
         "artifact_must_be_local_file_inside_run_artifacts",
     )?;
-    let bytes = bounded(
+    let bytes = bounded_prefixed(
         &target,
         MAX_BYTES,
         0,
         Some("unsafe_artifact_path"),
         "unsafe_artifact_path",
         "artifact_must_be_local_file_inside_run_artifacts",
+        prefix,
     )?;
     parts(&root, &name)?;
     Ok(bytes)
@@ -50,7 +51,7 @@ fn receipt(relative: &str, bytes: &[u8]) -> Value {
 }
 
 pub fn read(run: &Path, relative: &str, include_bytes: bool) -> Result<Value> {
-    let bytes = read_bytes(run, relative)?;
+    let bytes = read_bytes(run, relative, 0)?;
     let receipt = receipt(relative, &bytes);
     Ok(if include_bytes {
         json!({"receipt":receipt,"raw_base64":STANDARD.encode(bytes)})
@@ -67,7 +68,19 @@ pub fn read_owned(
     expected: Option<&Value>,
     strict_json: bool,
 ) -> Result<Vec<u8>> {
-    let bytes = read_bytes(run, relative)?;
+    read_prefixed(run, relative, expected, strict_json, 0)
+}
+
+pub(crate) fn read_prefixed(
+    run: &Path,
+    relative: &str,
+    expected: Option<&Value>,
+    strict_json: bool,
+    status_bytes: usize,
+) -> Result<Vec<u8>> {
+    let prefix = status_bytes + 64;
+    let mut snapshot = read_bytes(run, relative, prefix)?;
+    let bytes = &snapshot[prefix..];
     let digest = sha(&bytes);
     if let Some(pin) = expected {
         require(
@@ -77,10 +90,8 @@ pub fn read_owned(
     }
     if strict_json {
         require(bytes.len() <= 2_000_000, "invalid_json_path")?;
-        crate::strict_json::object(&bytes)?;
+        crate::strict_json::object(bytes)?;
     }
-    let mut snapshot = Vec::with_capacity(64 + bytes.len());
-    snapshot.extend_from_slice(digest.as_bytes());
-    snapshot.extend(bytes);
+    snapshot[status_bytes..prefix].copy_from_slice(digest.as_bytes());
     Ok(snapshot)
 }

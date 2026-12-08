@@ -131,9 +131,7 @@ fn scores(rows: &[Sample]) -> Vec<u64> {
         let r = per_run.entry(&s.run_id).or_default();
         *r = (*r).max(s.residual());
     }
-    let mut values: Vec<_> = per_run.into_values().collect();
-    values.sort_unstable();
-    values
+    per_run.into_values().collect()
 }
 fn width(rows: &[Sample], c: Option<Correction>) -> Result<u64> {
     rows.iter().try_fold(0, |total, s| {
@@ -141,8 +139,7 @@ fn width(rows: &[Sample], c: Option<Correction>) -> Result<u64> {
         add(total, b.upper.unwrap() - b.lower)
     })
 }
-fn run_coverage(rows: &[Sample], max: u64) -> Value {
-    let values = scores(rows);
+fn run_coverage(values: &[u64], max: u64) -> Value {
     json!({"count":values.len(),"covered":values.iter().filter(|x|**x<=max).count()})
 }
 fn ranked(train: &[Sample], test: &[Sample], cohort: &str, target: u64) -> Result<Value> {
@@ -157,13 +154,14 @@ fn ranked_with_resolution(
     resolution: u64,
 ) -> Result<Value> {
     require(target > 0 && target < 1000, "invalid_calibration_target")?;
-    let scores = scores(train);
+    let mut scores = scores(train);
     let rank = (add(scores.len() as u64, 1)?
         .checked_mul(target)
         .ok_or("duration_overflow")?)
     .div_ceil(1000);
     let c = if rank <= scores.len() as u64 && !test.is_empty() {
-        let e = add(scores[rank as usize - 1], resolution)?;
+        let (_, score, _) = scores.select_nth_unstable(rank as usize - 1);
+        let e = add(*score, resolution)?;
         Some(Correction {
             lower_expansion_ms: e,
             upper_expansion_ms: e,
@@ -171,13 +169,14 @@ fn ranked_with_resolution(
     } else {
         None
     };
+    let holdout_scores = self::scores(test);
     Ok(
         json!({"schema_version":"ballistic-ranked-calibration.v1","cohort":cohort,
         "status":if c.is_some() {"DESCRIPTIVE_RANK_HOLDOUT"} else {"INSUFFICIENT_RANK_EVIDENCE"},
         "correction":c,"target_per_mille":target,"rank":rank,"training":coverage(train,None)?,
         "holdout_baseline":coverage(test,None)?,"holdout_adjusted":c.map(|x|coverage(test,Some(x))).transpose()?,
         "holdout_total_width_ms":{"baseline":width(test,None)?,"adjusted":c.map(|x|width(test,Some(x))).transpose()?},
-        "holdout_run_coverage":{"baseline":run_coverage(test,0),"adjusted":c.map(|x|run_coverage(test,x.upper_expansion_ms))},
+        "holdout_run_coverage":{"baseline":run_coverage(&holdout_scores,0),"adjusted":c.map(|x|run_coverage(&holdout_scores,x.upper_expansion_ms))},
         "exchangeability_verified":false}),
     )
 }

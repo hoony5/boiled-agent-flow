@@ -1,0 +1,83 @@
+use boiled_evidence_core::dispatch;
+use proptest::prelude::*;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+fn graph(n: usize, edges: &[(usize, usize)]) -> Value {
+    let mut dependencies = vec![Vec::new(); n];
+    for &(a, b) in edges {
+        dependencies[b].push(format!("t{a:05}"));
+    }
+    json!(dependencies
+        .into_iter()
+        .enumerate()
+        .map(|(i, deps)| (format!("t{i:05}"), json!({"depends_on":deps})))
+        .collect::<BTreeMap<_, _>>())
+}
+
+fn oracle(n: usize, edges: &[(usize, usize)]) -> Value {
+    let mut reach = vec![vec![false; n]; n];
+    for &(a, b) in edges {
+        reach[a][b] = true;
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                reach[i][j] |= reach[i][k] && reach[k][j];
+            }
+        }
+    }
+    let mut order: Vec<_> = (0..n).collect();
+    order.sort_by_key(|&i| {
+        (
+            std::cmp::Reverse(reach[i].iter().filter(|&&v| v).count()),
+            i,
+        )
+    });
+    json!(order
+        .into_iter()
+        .map(|i| format!("t{i:05}"))
+        .collect::<Vec<_>>())
+}
+
+proptest! {
+    #[test]
+    fn dispatch_matches_transitive_closure(n in 1usize..12, mask in prop::collection::vec(any::<bool>(), 144)) {
+        let edges = (0..n).flat_map(|a| (a+1..n).map(move |b| (a,b)))
+            .filter(|&(a,b)| mask[a*12+b]).collect::<Vec<_>>();
+        prop_assert_eq!(dispatch::priority(&graph(n,&edges)).unwrap(), oracle(n,&edges));
+        // Unique predecessor/successor graphs exercise the linear fast path.
+        for unique_predecessor in [true,false] {
+            let mut used = vec![false;n];
+            let filtered: Vec<_> = edges.iter().copied().filter(|&(a,b)| {
+                let i = if unique_predecessor {b} else {a};
+                let previous = used[i];
+                used[i] = true;
+                !previous
+            }).collect();
+            prop_assert_eq!(dispatch::priority(&graph(n,&filtered)).unwrap(),oracle(n,&filtered));
+        }
+    }
+}
+
+#[test]
+fn sparse_fallback_counts_shared_descendants_once() {
+    // Force the sparse branch without quadratic reachability storage.
+    let n = 17_000;
+    let edges = [
+        (0, 1),
+        (0, 2),
+        (1, 3),
+        (2, 3),
+        (4, 5),
+        (4, 6),
+        (4, 7),
+        (4, 8),
+    ];
+    let result = dispatch::priority(&graph(n, &edges)).unwrap();
+    assert_eq!(result.as_array().unwrap().len(), n);
+    assert_eq!(result[0], "t00004");
+    assert_eq!(result[1], "t00000");
+    assert_eq!(result[2], "t00001");
+    assert_eq!(result[3], "t00002");
+}

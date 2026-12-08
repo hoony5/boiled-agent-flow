@@ -7,27 +7,31 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 // Dense bitsets are used within a bounded working-set budget; sparse DFS
 // keeps the same result for larger graphs without a quadratic allocation.
 pub fn priority(tasks: &Value) -> Result<Value> {
-    graph::validate(tasks)?;
-    let rows = tasks.as_object().ok_or("invalid_task_graph")?;
-    let names: Vec<_> = rows.keys().collect();
-    let indices: BTreeMap<_, _> = names
-        .iter()
-        .enumerate()
-        .map(|(i, k)| (k.as_str(), i))
-        .collect();
+    let rows = graph::validated(tasks)?;
+    let names: Vec<_> = rows.keys().copied().collect();
+    let indices: BTreeMap<_, _> = names.iter().enumerate().map(|(i, &k)| (k, i)).collect();
     let n = names.len();
     let mut children = vec![Vec::new(); n];
     let mut indegree = vec![0usize; n];
-    for (i, name) in names.iter().enumerate() {
-        for dep in rows[*name]["depends_on"].as_array().unwrap() {
-            let j = indices[dep.as_str().unwrap()];
+    for (i, ds) in rows.values().enumerate() {
+        for dep in ds {
+            let j = indices[dep];
             children[j].push(i);
             indegree[i] += 1;
         }
     }
     let words = n.div_ceil(64);
-    let counts = if n.checked_mul(words).is_some_and(|v| v <= 4_194_304) {
-        dense(&children, indegree, words)?
+    // Unique-path forests and functional successor graphs need no bitsets
+    // or per-node DFS: each child's reachable set is disjoint at its parent.
+    let counts = if indegree.iter().all(|&d| d <= 1) || children.iter().all(|ds| ds.len() <= 1) {
+        let order = topology(&children, indegree)?;
+        let mut counts = vec![0; n];
+        for &i in order.iter().rev() {
+            counts[i] = children[i].iter().map(|&j| 1 + counts[j]).sum();
+        }
+        counts
+    } else if n.checked_mul(words).is_some_and(|v| v <= 4_194_304) {
+        dense(&children, &topology(&children, indegree)?, words)
     } else {
         sparse(&children)
     };
@@ -42,7 +46,7 @@ pub fn priority(tasks: &Value) -> Result<Value> {
         .map(|i| names[i])
         .collect::<Vec<_>>()))
 }
-fn dense(children: &[Vec<usize>], mut indegree: Vec<usize>, words: usize) -> Result<Vec<usize>> {
+fn topology(children: &[Vec<usize>], mut indegree: Vec<usize>) -> Result<Vec<usize>> {
     let n = children.len();
     let mut ready: VecDeque<_> = indegree
         .iter()
@@ -60,14 +64,24 @@ fn dense(children: &[Vec<usize>], mut indegree: Vec<usize>, words: usize) -> Res
         }
     }
     require(order.len() == n, "dependency_cycle")?;
+    Ok(order)
+}
+fn dense(children: &[Vec<usize>], order: &[usize], words: usize) -> Vec<usize> {
+    let n = children.len();
     let mut bits = vec![0u64; n * words];
     let mut counts = vec![0; n];
     for &i in order.iter().rev() {
         for &j in &children[i] {
-            bits[i * words + j / 64] |= 1u64 << (j % 64);
-            for k in 0..words {
-                let v = bits[j * words + k];
-                bits[i * words + k] |= v;
+            let (row, child) = if i < j {
+                let (left, right) = bits.split_at_mut(j * words);
+                (&mut left[i * words..(i + 1) * words], &right[..words])
+            } else {
+                let (left, right) = bits.split_at_mut(i * words);
+                (&mut right[..words], &left[j * words..(j + 1) * words])
+            };
+            row[j / 64] |= 1u64 << (j % 64);
+            for (dst, src) in row.iter_mut().zip(child) {
+                *dst |= *src;
             }
         }
         counts[i] = bits[i * words..(i + 1) * words]
@@ -75,22 +89,29 @@ fn dense(children: &[Vec<usize>], mut indegree: Vec<usize>, words: usize) -> Res
             .map(|x| x.count_ones() as usize)
             .sum();
     }
-    Ok(counts)
+    counts
 }
 fn sparse(children: &[Vec<usize>]) -> Vec<usize> {
     let mut marks = vec![0usize; children.len()];
+    let mut stack = Vec::new();
     children
         .iter()
         .enumerate()
         .map(|(i, ds)| {
             let mark = i + 1;
-            let mut stack = ds.clone();
+            stack.clear();
+            for &j in ds {
+                marks[j] = mark;
+                stack.push(j);
+            }
             let mut count = 0;
             while let Some(j) = stack.pop() {
-                if marks[j] != mark {
-                    marks[j] = mark;
-                    count += 1;
-                    stack.extend(&children[j]);
+                count += 1;
+                for &child in &children[j] {
+                    if marks[child] != mark {
+                        marks[child] = mark;
+                        stack.push(child);
+                    }
                 }
             }
             count

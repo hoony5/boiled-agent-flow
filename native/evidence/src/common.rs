@@ -125,6 +125,25 @@ pub fn bounded(
     unsafe_reason: &str,
     size_reason: &str,
 ) -> Result<Vec<u8>> {
+    bounded_prefixed(
+        path,
+        max,
+        min,
+        single_link_error,
+        unsafe_reason,
+        size_reason,
+        0,
+    )
+}
+pub(crate) fn bounded_prefixed(
+    path: &Path,
+    max: u64,
+    min: u64,
+    single_link_error: Option<&str>,
+    unsafe_reason: &str,
+    size_reason: &str,
+    prefix: usize,
+) -> Result<Vec<u8>> {
     require(!linked(path)? && path.is_file(), unsafe_reason)?;
     let mut f = io(File::open(path))?;
     let before = io(f.metadata())?;
@@ -136,11 +155,16 @@ pub fn bounded(
     if let Some(reason) = single_link_error {
         require(id.links == 1, reason)?;
     }
-    let mut raw = Vec::with_capacity(before.len() as usize);
+    let capacity = usize::try_from(before.len())
+        .ok()
+        .and_then(|n| n.checked_add(prefix))
+        .ok_or(size_reason)?;
+    let mut raw = Vec::with_capacity(capacity);
+    raw.resize(prefix, 0);
     io((&mut f).take(max + 1).read_to_end(&mut raw))?;
     let after = io(f.metadata())?;
     require(
-        raw.len() as u64 == before.len()
+        (raw.len() - prefix) as u64 == before.len()
             && after.len() == before.len()
             && before.modified().ok() == after.modified().ok()
             && id == identity(&f)?,

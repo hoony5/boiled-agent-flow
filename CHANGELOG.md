@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
+
+- Compute exact dispatch priority in linear traversal for unique-predecessor or unique-successor DAGs; preserve bounded bitset and sparse distinct-reachability fallbacks.
+- Borrow validated graph identifiers, reuse holdout residual scores, select only the requested calibration rank, and calculate hypothetical schedule windows without allocating replay observations.
+- Stream canonical ASCII-escaped digests and construct status/SHA-prefixed owned-read buffers directly; copy only the requested artifact payload across the Python bridge.
+- Add independent transitive-closure properties and a 17,000-node sparse shared-descendant regression; verify targeted fault injection in isolated source copies.
 
 - Add opt-in, training-only empirical Ballistic interval candidates with exact task/bounds cohorts, independent holdout reporting and no execution authority.
 - Bound SSE frames and physical transport lines; reject duplicate JSON keys, invalid terminal completion and sequence-hidden failures with fixed redacted categories.

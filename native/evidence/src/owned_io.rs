@@ -67,6 +67,9 @@ fn check(path: &Path, expected: &Option<Stamp>, reason: &str) -> Result<()> {
     )
 }
 pub fn read(path: &Path, maximum: u64) -> Result<Vec<u8>> {
+    read_prefixed(path, maximum, 0)
+}
+pub(crate) fn read_prefixed(path: &Path, maximum: u64, prefix: usize) -> Result<Vec<u8>> {
     require(maximum <= MAX_BYTES, "owned_read_limit")?;
     let expected = inspect(path)?.ok_or("unsafe_owned_file")?;
     require(expected.size <= maximum, "owned_read_limit")?;
@@ -75,10 +78,12 @@ pub fn read(path: &Path, maximum: u64) -> Result<Vec<u8>> {
         fingerprint(&file, "unsafe_owned_file")? == expected,
         "owned_file_changed",
     )?;
-    let mut bytes = Vec::with_capacity(expected.size as usize);
+    let mut bytes = Vec::with_capacity(expected.size as usize + prefix);
+    bytes.resize(prefix, 0);
     io((&mut file).take(maximum + 1).read_to_end(&mut bytes))?;
     require(
-        bytes.len() as u64 == expected.size && fingerprint(&file, "unsafe_owned_file")? == expected,
+        (bytes.len() - prefix) as u64 == expected.size
+            && fingerprint(&file, "unsafe_owned_file")? == expected,
         "owned_file_changed",
     )?;
     check(path, &Some(expected), "owned_file_changed")?;

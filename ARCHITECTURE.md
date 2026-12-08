@@ -58,7 +58,7 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The public v0.20.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+The public v0.21.0 foundation includes the pure trajectory projector, descriptive interval coverage, and a training-only empirical interval candidate evaluated on held-out observations. A host supplies the validated event stream, clock and serialization edges. Automatic plan revision, collision discovery, actual scheduling and agent execution remain outside the public runtime.
 
 
 ### Resource and observation calibration (v0.5.0)
@@ -91,7 +91,9 @@ Replay, DAG windows, scheduling, exact search, remaining capacity and calibratio
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.20.0 foundation
+### Design versus the released v0.21.0 foundation
+
+Dispatch uses reverse topological counting when every vertex has at most one predecessor or every vertex has at most one successor. The reachable sets counted along outgoing edges are then disjoint. General DAGs retain exact bounded bitset union or sparse marked traversal; a diamond's shared descendant is counted once. The fast path's traversal is O(V+E), excluding identifier lookup and deterministic priority sorting. Snapshot reads retain file identity, receipt, byte-limit and strict-JSON checks while reserving ABI prefix space in the original buffer.
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|

@@ -31,19 +31,29 @@ pub fn digest(value: &Value) -> String {
     // serde_json maps are sorted (preserve_order is not enabled). Match Python
     // canonical JSON ensure_ascii=True, including supplementary codepoints.
     let raw = serde_json::to_string(value).expect("Value serializes");
-    let mut ascii = String::with_capacity(raw.len());
-    for c in raw.chars() {
-        if (c as u32) < 0x7f {
-            ascii.push(c);
-        } else {
-            let mut units = [0u16; 2];
-            for n in c.encode_utf16(&mut units) {
-                use std::fmt::Write;
-                write!(ascii, "\\u{n:04x}").expect("string write");
-            }
-        }
+    if raw.bytes().all(|b| b < 0x7f) {
+        return format!("{:x}", Sha256::digest(raw.as_bytes()));
     }
-    format!("{:x}", Sha256::digest(ascii.as_bytes()))
+    let mut hash = Sha256::new();
+    let mut start = 0;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for (i, c) in raw.char_indices().filter(|(_, c)| (*c as u32) >= 0x7f) {
+        hash.update(&raw.as_bytes()[start..i]);
+        let mut units = [0u16; 2];
+        for &mut n in c.encode_utf16(&mut units) {
+            hash.update([
+                b'\\',
+                b'u',
+                HEX[(n >> 12) as usize],
+                HEX[((n >> 8) & 15) as usize],
+                HEX[((n >> 4) & 15) as usize],
+                HEX[(n & 15) as usize],
+            ]);
+        }
+        start = i + c.len_utf8();
+    }
+    hash.update(&raw.as_bytes()[start..]);
+    format!("{:x}", hash.finalize())
 }
 pub fn seal(value: &mut Value, field: &str) {
     value.as_object_mut().expect("object").remove(field);

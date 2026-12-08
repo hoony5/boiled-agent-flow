@@ -431,20 +431,22 @@ fn owned_read_request(v: &Value) -> Result<Vec<u8>> {
             v.get("path").is_none() && v.get("maximum").is_none(),
             "invalid_read_request",
         )?;
-        return artifact::read_owned(
+        return artifact::read_prefixed(
             Path::new(fields(v, "run")?),
             fields(v, "relative")?,
             v.get("expected"),
             strict,
+            1,
         );
     }
     require(v.get("expected").is_none(), "invalid_read_request")?;
-    let raw = owned_io::read(
+    let raw = owned_io::read_prefixed(
         Path::new(fields(v, "path")?),
         v["maximum"].as_u64().ok_or("owned_read_limit")?,
+        1,
     )?;
     if strict {
-        strict_json::object(&raw)?;
+        strict_json::object(&raw[1..])?;
     }
     Ok(raw)
 }
@@ -468,19 +470,23 @@ pub unsafe extern "C" fn evidence_owned_read(
             .map_err(|_| "invalid_read_request")?;
         owned_read_request(&v)
     });
-    let (status, raw) = match result {
-        Ok(Ok(v)) => (0, v),
-        Ok(Err(e)) => (1, e.into_bytes()),
-        Err(_) => (1, b"internal_native_error".to_vec()),
+    let bytes = match result {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => error_buffer(&e),
+        Err(_) => error_buffer("internal_native_error"),
     };
-    let mut bytes = Vec::with_capacity(raw.len() + 1);
-    bytes.push(status);
-    bytes.extend(raw);
     let bytes = bytes.into_boxed_slice();
     unsafe {
         *output_len = bytes.len();
     }
     Box::into_raw(bytes) as *mut u8
+}
+
+fn error_buffer(error: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(error.len() + 1);
+    bytes.push(1);
+    bytes.extend_from_slice(error.as_bytes());
+    bytes
 }
 /// # Safety
 /// ptr and len identify an outstanding buffer returned by evidence_owned_read.

@@ -132,21 +132,18 @@ def read_artifact_snapshot(run, relative, *, strict_json=False, expected=None):
         request["strict_json"] = True
     if expected is not None:
         request["expected"] = expected
-    raw = _invoke_read(json.dumps(request, allow_nan=False).encode("utf-8"))
-    digest = raw[:64]
-    if len(digest) != 64 or any(c not in b"0123456789abcdef" for c in digest):
-        raise EvidenceRagError("invalid_artifact_snapshot")
-    return digest.decode("ascii"), raw[64:]
+    return _invoke_read(json.dumps(request, allow_nan=False).encode("utf-8"),
+                        artifact=True)
 
 
-def _invoke_read(payload):
+def _invoke_read(payload, *, artifact=False):
     library = _load()
     fn = library.evidence_owned_read
     fn.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
     fn.restype = ctypes.c_void_p
     size = ctypes.c_size_t()
     ptr = fn(payload, len(payload), ctypes.byref(size))
-    return _read_buffer(library, ptr, size.value)
+    return _read_buffer(library, ptr, size.value, artifact=artifact)
 
 
 def _owned_read_request(path, maximum, strict_json):
@@ -156,7 +153,7 @@ def _owned_read_request(path, maximum, strict_json):
     return json.dumps(request).encode("utf-8")
 
 
-def _read_buffer(library, ptr, size):
+def _read_buffer(library, ptr, size, *, artifact=False):
     if not ptr or size < 1:
         raise RuntimeError("invalid native owned-read buffer")
     free = library.evidence_buffer_free
@@ -165,6 +162,13 @@ def _read_buffer(library, ptr, size):
     try:
         if ctypes.c_ubyte.from_address(ptr).value != 0:
             raise EvidenceRagError(ctypes.string_at(ptr + 1, size - 1).decode("utf-8"))
+        if artifact:
+            if size < 65:
+                raise EvidenceRagError("invalid_artifact_snapshot")
+            digest = ctypes.string_at(ptr + 1, 64)
+            if any(c not in b"0123456789abcdef" for c in digest):
+                raise EvidenceRagError("invalid_artifact_snapshot")
+            return digest.decode("ascii"), ctypes.string_at(ptr + 65, size - 65)
         return ctypes.string_at(ptr + 1, size - 1)
     finally:
         free(ptr, size)

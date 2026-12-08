@@ -2,7 +2,7 @@
 use crate::{
     common::*,
     search::{self, Lanes},
-    trajectory::{self, Replay, Rows, Status},
+    trajectory::{Rows, Status},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -107,20 +107,23 @@ impl Candidate {
         )
     }
 }
-fn candidate(
-    tasks: &Tasks,
-    replay: &Replay,
-    fixed: &Edges,
-    lanes: Lanes,
-    strategy: &str,
-) -> Result<Candidate> {
+fn candidate(tasks: &Tasks, fixed: &Edges, lanes: Lanes, strategy: &str) -> Result<Candidate> {
     let edges = lane_edges(&lanes, fixed);
     let deps = dependencies(tasks, &edges)?;
-    let rows = trajectory::rows(tasks, replay, &deps, Some(0))?;
-    let windows: Windows = rows
-        .into_iter()
-        .map(|(id, row)| (id, row.window_ms))
-        .collect();
+    // Candidates are hypothetical initial schedules, not observed replay.
+    // Computing their windows directly avoids allocating fake observations,
+    // temporary parent vectors and per-task status/reason rows.
+    let mut windows = Windows::new();
+    for id in order(&deps, None)? {
+        let task = &tasks[&id];
+        let duration = if task.held {
+            Bounds::unknown()
+        } else {
+            task.duration
+        };
+        let w = window(duration, deps[&id].iter().map(|p| windows[p]))?;
+        windows.insert(id, w);
+    }
     Ok(Candidate {
         strategy: strategy.into(),
         lanes,
@@ -138,7 +141,6 @@ fn candidates(
 ) -> Result<Vec<Candidate>> {
     let seq = order(deps, None)?;
     let critical = priority(tasks, deps, &seq)?;
-    let replay = Replay::initial(tasks);
     let active = occupied.unwrap_or(&[]);
     let names = if occupied.is_some() {
         ("remaining_topological", "remaining_critical_tail")
@@ -148,14 +150,12 @@ fn candidates(
     let mut out = vec![
         candidate(
             tasks,
-            &replay,
             edges,
             lanes(tasks, deps, &seq, workers, active)?,
             names.0,
         )?,
         candidate(
             tasks,
-            &replay,
             edges,
             lanes(tasks, deps, &critical, workers, active)?,
             names.1,
@@ -164,7 +164,6 @@ fn candidates(
     if occupied.is_none() {
         out.push(candidate(
             tasks,
-            &replay,
             edges,
             if seq.is_empty() { vec![] } else { vec![seq] },
             "serial_fallback",
@@ -205,13 +204,7 @@ fn proof(
         budget,
     )?;
     if let Some(lanes) = result.lanes {
-        let c = candidate(
-            tasks,
-            &Replay::initial(tasks),
-            edges,
-            lanes,
-            "bounded_exact",
-        )?;
+        let c = candidate(tasks, edges, lanes, "bounded_exact")?;
         require(
             c.window_ms.upper == Some(result.upper),
             "search_projection_mismatch",
