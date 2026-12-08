@@ -58,7 +58,7 @@ Completion is an evidence-backed terminal predicate, not elapsed time, estimated
 
 **Target verification:** deterministic replay and event-order semantics; rejection of stale assignment evidence; no conflicting uncoordinated writes; propagation of unknown bounds; no unverified terminal acceptance; and out-of-sample calibration of predicted intervals against observed runs. Report coverage, forecast error and sample conditions before claiming predictability. A synthetic fixture does not establish empirical performance or an exact real-world ETA.
 
-The public v0.18.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
+The public v0.19.0 foundation includes the pure trajectory projector and descriptive interval coverage. A host supplies the validated event stream, clock and serialization edges; real scheduling, collision discovery, empirical calibration and agent execution remain outside the public runtime.
 
 
 ### Resource and observation calibration (v0.5.0)
@@ -91,7 +91,7 @@ Replay, DAG windows, scheduling, exact search, remaining capacity and calibratio
 5. **Rework or revise:** a failed local criterion returns to the worker under the same plan; a change to the top-level goal, shared acceptance criteria, scope or authority requires a Director-approved new revision. Do not rewrite prior evidence.
 6. **Accept:** only verified results are eligible for upward handoff; mission completion requires the final integrated acceptance criteria. Host code owns authorization and atomic transitions.
 
-### Design versus the released v0.18.0 foundation
+### Design versus the released v0.19.0 foundation
 
 | Concept | Included public primitive | Outside this release |
 |---|---|---|
@@ -185,3 +185,7 @@ Admin Costs/project GETs and AuthServer validation use distinct native entry poi
 ## Native dispatch and process observation (v0.18.0)
 
 The native priority operation preserves distinct-descendant count and lexical tie breaking. Reverse topological bitset unions compute the dense transitive closure within a 32 MiB bitset allocation budget; sparse iterative traversal preserves the same exact ordering for larger graphs. Occupancy reserves unknown active owners rather than assuming free slots. Generic adaptive routes take the host policy catalog and observed failure cause, not a hardcoded private provider catalog. The worker log reader combines byte-exact hash, best-effort JSONL diagnostics and observed usage over a borrowed raw byte span. Unknown or invalid usage does not become a verified zero. A completed process remains pending review. The existing host retains log ownership and configured limits, OS process handles and process-tree termination, verified receipts, resource contracts, permissions, journal writes and independent acceptance. See [validation](docs/orchestration-rust-migration.md).
+
+## Native Windows Job lifecycle (v0.19.0)
+
+A separate opt-in process library creates suspended Win32 processes with Job membership at creation and an explicit standard handle allowlist. The Relay Guardian verifies its actual parent and creation identity, then retains the existing host reservation and durable arm-before-resume protocol. Stop uses only the owned Job and verifies zero active members and root exit. The non-inherited Job handle retains the kernel kill-on-last-close boundary. BAT/CMD compatibility uses the existing gated entry inside the Job. This is local lifecycle containment, not an OS security sandbox, credential boundary, or independent acceptance. Other Popen and POSIX paths remain in the host. See [validation](docs/process-rust-migration.md).

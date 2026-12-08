@@ -15,7 +15,7 @@ This is our design hypothesis, not a proven equality of quality, time, cost or r
 
 **Ballistic Plan · Recursive Grader · Role/Agent/Model separation · Evidence-first execution**
 
-> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.18.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0180).
+> **Design architecture:** the complete control plane described below is a design direction, not a claim that the public v0.19.0 library runs agents. The released foundation implements the independently reusable contracts and evidence tools listed in [Public scope](#public-scope-v0190).
 
 ### Ballistic — decide the mission before execution
 
@@ -90,9 +90,9 @@ Start with one execution instance. Increase concurrency only when independent wo
 See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the design contracts and the distinction between intended orchestration and released primitives.
 
 
-## Public scope (v0.18.0)
+## Public scope (v0.19.0)
 
-This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. It does not launch models, execute worker commands, or install hooks.
+This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. The default offline cores do not launch models, execute worker commands, or install hooks. A separately built optional Windows process library can execute an explicitly caller-approved command; it is not an agent runtime or authorization boundary.
 
 | Component | Purpose |
 |---|---|
@@ -113,10 +113,11 @@ This is an offline, provider-independent foundation extracted from the existing 
 | Native provider response and attempts | Host-supplied response metadata, advisory extraction, cost estimation and attempt guards. |
 | Native SSE and round receipts | Incremental borrowed-line stream parsing, redacted operational metadata, usage and cost batches. |
 | Optional native HTTP/SSE transport | Fixed-origin Responses and Batch routes, verified TLS, fused SSE or bounded streaming reads, no redirects or application-level retry. |
+| Optional native Windows process control | Suspended process creation, atomic Job membership, owned lifecycle, owner identity and exit observation. |
 
 ## Installation
 
-v0.18.0 adds native DAG priority, slot occupancy, cause-based model routing, worker log/usage diagnostics and pending-review exit classification. Existing external dependency versions are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
+v0.19.0 adds a separate Windows process-control library for explicit caller-approved Job-contained commands. The existing offline and transport dependency locks are unchanged. Their standalone CLIs require no Python or provider key. Evidence RAG bundles SQLite FTS5. Build with locked Cargo dependencies (Rust 1.89+ for evidence):
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -125,6 +126,8 @@ cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 # Required for transport users and the complete Python test suite:
 cargo build --release --locked --manifest-path native/transport/Cargo.toml
+# Windows process users and complete Windows regression suite:
+cargo build --release --locked --manifest-path native/process/Cargo.toml
 ```
 
 See [Ballistic](skills/ballistic/SKILL.md), [Evidence RAG](skills/evidence-rag/SKILL.md), [Local QA](skills/local-qa/SKILL.md), [Paired evaluation](skills/paired-evaluation/SKILL.md), and the [Ballistic JSON API](native/ballistic/README.md) / [Evidence JSON API](native/evidence/README.md). [Evidence migration results](docs/evidence-rust-migration.md).
@@ -305,3 +308,7 @@ The optional transport exposes separate read-only admin and AuthServer entry poi
 ## Native dispatch and worker observation (v0.18.0)
 
 The evidence kernel calculates exact distinct descendant priority and actor occupancy, evaluates the existing host-supplied retry/upgrade model ladder, and combines worker log diagnostics, observed usage and byte-exact SHA. Large raw logs use a synchronous borrowed-byte ABI instead of JSON re-encoding. Actual worker spawning, process-tree ownership, termination proof, authorization, journal mutations and independent acceptance remain host-owned. [Migration evidence and measurements](docs/orchestration-rust-migration.md).
+
+## Optional Windows process lifecycle (v0.19.0)
+
+The separate native process library creates a suspended executable with Windows Job membership at creation, restricted standard-handle inheritance and explicit resume. The private host uses it for Relay Guardian and mini-QA/CI containment. Existing authorization, cost reservation, durable prelaunch arm receipt, restart policy and independent acceptance remain host-owned. No PID adoption or new live model route is added. BAT/CMD compatibility uses the existing Python gated entry inside the Job. POSIX and other worker process adapters remain in the host. [API](native/process/README.md) | [Local validation and timing](docs/process-rust-migration.md).

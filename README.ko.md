@@ -15,7 +15,7 @@
 
 **Ballistic Plan · 재귀적 Grader · Role/Agent/Model 분리 · 증거 기반 실행**
 
-> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0180)에 명시한다.
+> **목표 아키텍처:** 아래 내용은 전체 제어 구조의 설계 방향이다. 공개 v0.9.0이 에이전트를 실제로 기동한다는 의미가 아니다. 독립적으로 실행 가능한 공개 구현은 아래 [공개 범위](#공개-범위-v0190)에 명시한다.
 
 ### Ballistic — 실행 전에 전체 업무를 결정한다
 
@@ -90,9 +90,9 @@ flowchart TD
 [상세 아키텍처](ARCHITECTURE.ko.md#목표-제어-구조-ballistic)에서 설계 계약과 실제 공개 기능의 경계를 설명한다.
 
 
-## 공개 범위 (v0.18.0)
+## 공개 범위 (v0.19.0)
 
-기존 Agent Flow에서 독립적으로 분리한 공급자 중립 오프라인 기반이다. 전체 오케스트레이션 셸, 모델 런타임, 자율 코딩 에이전트가 아니며 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다.
+기존 Agent Flow에서 독립적으로 분리한 공급자 중립 기반이다. 기본 오프라인 코어는 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다. 별도 빌드한 Windows 프로세스 라이브러리는 호스트가 명시적으로 승인한 명령을 실행할 수 있지만, 전체 에이전트 런타임이나 권한 판정기는 아니다.
 
 | 구성 | 책임 |
 |---|---|
@@ -113,10 +113,11 @@ flowchart TD
 | Native Provider Response & Attempts | 모델·함수 호출·산출물 범위·Batch 자문·비용 및 실행 시도 검증 |
 | Native SSE & Round Receipts | 증분 SSE 프레임·운영 요약·회차별 사용량 및 비용 배치 |
 | Native HTTP/SSE Transport | 고정 주소·TLS 검증·Responses/Batch·증분 스트리밍·리다이렉트 차단 |
+| Native Windows Process | 선택 빌드·중단 상태 생성·Job 편입·부모 식별·종료 확인 |
 
 ## 설치
 
-v0.18.0은 DAG 후속 작업 우선순위·실행 슬롯 점유·실패 원인 기반 모델 재배정·워커 로그 및 종료 관측을 Rust로 계산한다. 기존 모델 카탈로그·실행 승인·프로세스 소유권·실제 종료 및 독립 수용은 호스트에 남는다. 외부 의존성 버전은 변경하지 않는다.
+v0.19.0은 Windows의 프로세스 생성·중단 상태 Job 편입·실행 재개·부모 식별·종료 및 Job 조회를 별도 Rust 라이브러리로 제공한다. 기존 오프라인 코어와 전송 라이브러리의 잠금 파일은 변경하지 않는다. 모델 호출과 작업 승인·원장 기록은 호스트 책임이다.
 
 ```sh
 git clone https://github.com/hoony5/boiled-agent-flow.git
@@ -124,6 +125,7 @@ cd boiled-agent-flow
 cargo build --release --locked --manifest-path native/ballistic/Cargo.toml
 cargo build --release --locked --manifest-path native/evidence/Cargo.toml
 cargo build --release --locked --manifest-path native/transport/Cargo.toml
+cargo build --release --locked --manifest-path native/process/Cargo.toml
 ```
 
 [Ballistic 스킬](skills/ballistic/SKILL.md), [Evidence RAG 스킬](skills/evidence-rag/SKILL.md), [로컬 QA 스킬](skills/local-qa/SKILL.md), [대응 실험 평가 스킬](skills/paired-evaluation/SKILL.md), [Ballistic API](native/ballistic/README.md), [Evidence API](native/evidence/README.md)를 참고한다.
@@ -299,3 +301,7 @@ Batch 업로드·생성·조회·취소·다운로드 및 저장 응답 조회�
 ## 네이티브 작업 배정 및 워커 관측 (v0.18.0)
 
 DAG의 고유 후속 노드 수를 역위상 순서에서 비트셋으로 집계하고 기존 우선순위와 ID 정렬 규칙을 보존한다. 비트셋 작업 집합이 32 MiB를 초과하면 동일 결과의 희소 탐색으로 전환한다. 현재 실행 중 작업과 가용 슬롯을 계산하며 소유자 미확인 작업도 점유로 처리한다. 모델 재시도 및 승격은 호스트가 제공한 기존 카탈로그와 실패 원인·검증 사실을 사용한다. 워커 로그는 원본 바이트로 전달하여 해시·오류·토큰 사용량을 계산하고 원문은 영수증에 포함하지 않는다. 실제 프로세스 생성·중단·트리 소유권과 최종 수용은 호스트가 책임진다. [검증 및 실측](docs/orchestration-rust-migration.md).
+
+## 네이티브 Windows 프로세스 수명 관리 (v0.19.0)
+
+일반 EXE는 Windows CreateProcessW의 중단 상태 및 생성 시점 Job 편입을 이용해 시작한다. Relay는 기존 권한·비용 예약·원장 arm 기록이 성공한 뒤에만 실행을 재개한다. 부모와 자식의 실제 OS 핸들로 종료를 관측하며, Job 종료 후 활성 프로세스 수가 0인지 확인한다. BAT/CMD는 기존 Python 게이트를 유지하지만 외부 프로세스는 동일한 Job 안에서 실행한다. POSIX, 일반 워커 Popen 및 전체 오케스트레이터는 아직 호스트에 남아 있다. Job은 샌드박스나 고객 권한 증명이 아니다. [실측 및 검증](docs/process-rust-migration.md).

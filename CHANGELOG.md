@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0
+
+- Separate optional Windows process ABI for suspended Win32 process creation, Job membership at creation, restricted standard-handle inheritance, explicit resume and owned Job lifecycle.
+- Private Relay Guardian and mini-QA/CI use native containment and OS identity queries. Preserve existing arm-before-resume, reservation, restart quarantine and independent review.
+- Real Windows lifecycle tests, argument/cwd fidelity, BAT/CMD compatibility and local synthetic launch measurements. Existing external dependency versions and offline/transport locks unchanged.
+
 ## 0.18.0
 
 - Exact distinct-descendant DAG dispatch priority with reverse-topological bitset union and sparse fallback; native occupancy projection.
