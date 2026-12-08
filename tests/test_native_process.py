@@ -155,6 +155,21 @@ class NativeProcessTests(unittest.TestCase):
             with self.assertRaisesRegex(EvidenceRagError, "already_created"):
                 _process.request("spawn", handle=handle, argv=argv, gate=False)
 
+    def test_distinct_stdout_and_stderr_handles(self):
+        import msvcrt
+        err = self.root / "stderr.log"
+        with self.log.open("xb") as out, err.open("xb") as error, job() as handle:
+            self._spawn_split(handle, msvcrt.get_osfhandle(out.fileno()),
+                              msvcrt.get_osfhandle(error.fileno()))
+            self._wait(handle)
+        self.assertEqual(self.log.read_bytes().splitlines(), [b"stdout"])
+        self.assertEqual(err.read_bytes().splitlines(), [b"stderr"])
+
+    def _spawn_split(self, handle, stdout, stderr):
+        code = "import sys;print('stdout');print('stderr',file=sys.stderr)"
+        _process.request("spawn", handle=handle, argv=[sys.executable, "-B", "-c", code],
+                         gate=False, stdout=stdout, stderr=stderr)
+
     def test_kill_is_owned_job_only_and_drains_descendant(self):
         marker = self.root / "child-ready"
         with self.log.open("xb") as out, job() as handle:
