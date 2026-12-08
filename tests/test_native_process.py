@@ -131,6 +131,30 @@ class NativeProcessTests(unittest.TestCase):
         return ("import os,sys,json,hashlib;"
                 "print(json.dumps([os.getenv('AF_AMBIENT_CANARY'),os.getenv('AF_EXPLICIT'),"
                 "hashlib.sha256(sys.stdin.buffer.read()).hexdigest()]))")
+
+    def test_invalid_environment_never_creates_or_retries(self):
+        cases = [
+            ({"Path": "a", "PATH": "b"}, "duplicate_process_environment"),
+            ({"A=B": "x"}, "invalid_process_environment"),
+            ({"A": "x\x00y"}, "invalid_process_environment"),
+            ({"A": 1}, "invalid_process_environment"),
+        ]
+        for env, reason in cases:
+            with self.subTest(env=env):
+                self._reject_spawn(reason, gate=False, env=env)
+
+    def test_invalid_stdin_and_gate_combinations(self):
+        self._reject_spawn("invalid_process_stdin_gate_pair", gate=True, stdin=1)
+        self._reject_spawn("invalid_process_stdio", gate=False, stdin=0)
+
+    def _reject_spawn(self, reason, **fields):
+        with job() as handle:
+            argv = [sys.executable, "-B", "-c", "pass"]
+            with self.assertRaisesRegex(EvidenceRagError, reason):
+                _process.request("spawn", handle=handle, argv=argv, **fields)
+            with self.assertRaisesRegex(EvidenceRagError, "already_created"):
+                _process.request("spawn", handle=handle, argv=argv, gate=False)
+
     def test_kill_is_owned_job_only_and_drains_descendant(self):
         marker = self.root / "child-ready"
         with self.log.open("xb") as out, job() as handle:
