@@ -1,0 +1,668 @@
+{
+  "baseline": "c0f5e30f23ca3783c8faaac045335cf0343f5701",
+  "baseline_sha256": "c523c06778647ca5ab6d725da992b2aa727adbb5bdc1ec19b68534d47278c4ae",
+  "candidate_sha256": "921251699052f7db334891cb40b68a1265211f9f6cdba683d1c1b62cf4160a29",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "warmups_per_arm": 3,
+  "samples_per_arm": 9,
+  "measurement": "CLI wall time and Win32 GetProcessMemoryInfo PeakWorkingSetSize/PeakPagefileUsage on retained process handle; p95 nearest rank; shared host, concurrent builds may affect timing",
+  "cases": {
+    "sparse_diamonds_18000": {
+      "before": {
+        "p50_ms": 789.3077,
+        "p95_ms": 2503.1919,
+        "peak_working_set_median_bytes": 28024832,
+        "peak_working_set_max_bytes": 28049408,
+        "peak_commit_median_bytes": 23949312,
+        "samples": [
+          {
+            "ms": 2503.1919,
+            "peak_working_set_bytes": 28000256,
+            "peak_commit_bytes": 23949312
+          },
+          {
+            "ms": 789.3077,
+            "peak_working_set_bytes": 28045312,
+            "peak_commit_bytes": 23953408
+          },
+          {
+            "ms": 682.7159,
+            "peak_working_set_bytes": 28012544,
+            "peak_commit_bytes": 23949312
+          },
+          {
+            "ms": 778.8688,
+            "peak_working_set_bytes": 28033024,
+            "peak_commit_bytes": 23949312
+          },
+          {
+            "ms": 826.0494,
+            "peak_working_set_bytes": 28012544,
+            "peak_commit_bytes": 23957504
+          },
+          {
+            "ms": 1708.4334,
+            "peak_working_set_bytes": 28008448,
+            "peak_commit_bytes": 23945216
+          },
+          {
+            "ms": 705.9451,
+            "peak_working_set_bytes": 28049408,
+            "peak_commit_bytes": 23961600
+          },
+          {
+            "ms": 866.6071,
+            "peak_working_set_bytes": 28024832,
+            "peak_commit_bytes": 23949312
+          },
+          {
+            "ms": 731.7758,
+            "peak_working_set_bytes": 28041216,
+            "peak_commit_bytes": 23957504
+          }
+        ]
+      },
+      "after": {
+        "p50_ms": 332.0516,
+        "p95_ms": 475.44,
+        "peak_working_set_median_bytes": 28045312,
+        "peak_working_set_max_bytes": 28053504,
+        "peak_commit_median_bytes": 23928832,
+        "samples": [
+          {
+            "ms": 332.0516,
+            "peak_working_set_bytes": 28008448,
+            "peak_commit_bytes": 23924736
+          },
+          {
+            "ms": 229.1227,
+            "peak_working_set_bytes": 28000256,
+            "peak_commit_bytes": 23928832
+          },
+          {
+            "ms": 397.8269,
+            "peak_working_set_bytes": 28045312,
+            "peak_commit_bytes": 23928832
+          },
+          {
+            "ms": 355.9587,
+            "peak_working_set_bytes": 28045312,
+            "peak_commit_bytes": 23928832
+          },
+          {
+            "ms": 299.2878,
+            "peak_working_set_bytes": 28045312,
+            "peak_commit_bytes": 23937024
+          },
+          {
+            "ms": 475.44,
+            "peak_working_set_bytes": 28049408,
+            "peak_commit_bytes": 23932928
+          },
+          {
+            "ms": 161.0789,
+            "peak_working_set_bytes": 28053504,
+            "peak_commit_bytes": 23941120
+          },
+          {
+            "ms": 286.9979,
+            "peak_working_set_bytes": 28020736,
+            "peak_commit_bytes": 23928832
+          },
+          {
+            "ms": 430.2439,
+            "peak_working_set_bytes": 28049408,
+            "peak_commit_bytes": 23932928
+          }
+        ]
+      },
+      "speedup_p50": 2.377063384124636,
+      "result_sha256": "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db"
+    },
+    "sparse_diamond_tail_18000": {
+      "before": {
+        "p50_ms": 223.5593,
+        "p95_ms": 334.8138,
+        "peak_working_set_median_bytes": 27664384,
+        "peak_working_set_max_bytes": 27684864,
+        "peak_commit_median_bytes": 23654400,
+        "samples": [
+          {
+            "ms": 305.7534,
+            "peak_working_set_bytes": 27668480,
+            "peak_commit_bytes": 23654400
+          },
+          {
+            "ms": 119.1971,
+            "peak_working_set_bytes": 27656192,
+            "peak_commit_bytes": 23678976
+          },
+          {
+            "ms": 190.59,
+            "peak_working_set_bytes": 27672576,
+            "peak_commit_bytes": 23658496
+          },
+          {
+            "ms": 204.7059,
+            "peak_working_set_bytes": 27680768,
+            "peak_commit_bytes": 23658496
+          },
+          {
+            "ms": 334.8138,
+            "peak_working_set_bytes": 27684864,
+            "peak_commit_bytes": 23650304
+          },
+          {
+            "ms": 225.7242,
+            "peak_working_set_bytes": 27639808,
+            "peak_commit_bytes": 23654400
+          },
+          {
+            "ms": 223.5593,
+            "peak_working_set_bytes": 27648000,
+            "peak_commit_bytes": 23654400
+          },
+          {
+            "ms": 167.9002,
+            "peak_working_set_bytes": 27648000,
+            "peak_commit_bytes": 23646208
+          },
+          {
+            "ms": 251.8544,
+            "peak_working_set_bytes": 27664384,
+            "peak_commit_bytes": 23654400
+          }
+        ]
+      },
+      "after": {
+        "p50_ms": 166.6215,
+        "p95_ms": 297.1838,
+        "peak_working_set_median_bytes": 27676672,
+        "peak_working_set_max_bytes": 27705344,
+        "peak_commit_median_bytes": 23654400,
+        "samples": [
+          {
+            "ms": 297.1838,
+            "peak_working_set_bytes": 27672576,
+            "peak_commit_bytes": 23650304
+          },
+          {
+            "ms": 206.201,
+            "peak_working_set_bytes": 27648000,
+            "peak_commit_bytes": 23642112
+          },
+          {
+            "ms": 133.9015,
+            "peak_working_set_bytes": 27705344,
+            "peak_commit_bytes": 23687168
+          },
+          {
+            "ms": 222.1499,
+            "peak_working_set_bytes": 27639808,
+            "peak_commit_bytes": 23658496
+          },
+          {
+            "ms": 131.8674,
+            "peak_working_set_bytes": 27676672,
+            "peak_commit_bytes": 23642112
+          },
+          {
+            "ms": 154.3152,
+            "peak_working_set_bytes": 27668480,
+            "peak_commit_bytes": 23658496
+          },
+          {
+            "ms": 147.6385,
+            "peak_working_set_bytes": 27688960,
+            "peak_commit_bytes": 23650304
+          },
+          {
+            "ms": 205.9414,
+            "peak_working_set_bytes": 27684864,
+            "peak_commit_bytes": 23654400
+          },
+          {
+            "ms": 166.6215,
+            "peak_working_set_bytes": 27701248,
+            "peak_commit_bytes": 23683072
+          }
+        ]
+      },
+      "speedup_p50": 1.341719405959015,
+      "result_sha256": "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db"
+    },
+    "dense_diamond_3000": {
+      "before": {
+        "p50_ms": 68.0069,
+        "p95_ms": 110.7306,
+        "peak_working_set_median_bytes": 10240000,
+        "peak_working_set_max_bytes": 10256384,
+        "peak_commit_median_bytes": 5685248,
+        "samples": [
+          {
+            "ms": 55.9079,
+            "peak_working_set_bytes": 10235904,
+            "peak_commit_bytes": 5693440
+          },
+          {
+            "ms": 48.0457,
+            "peak_working_set_bytes": 10235904,
+            "peak_commit_bytes": 5681152
+          },
+          {
+            "ms": 68.0069,
+            "peak_working_set_bytes": 10240000,
+            "peak_commit_bytes": 5689344
+          },
+          {
+            "ms": 55.1889,
+            "peak_working_set_bytes": 10240000,
+            "peak_commit_bytes": 5685248
+          },
+          {
+            "ms": 98.8529,
+            "peak_working_set_bytes": 10240000,
+            "peak_commit_bytes": 5693440
+          },
+          {
+            "ms": 69.4573,
+            "peak_working_set_bytes": 10244096,
+            "peak_commit_bytes": 5685248
+          },
+          {
+            "ms": 53.8332,
+            "peak_working_set_bytes": 10256384,
+            "peak_commit_bytes": 5742592
+          },
+          {
+            "ms": 110.7306,
+            "peak_working_set_bytes": 10235904,
+            "peak_commit_bytes": 5677056
+          },
+          {
+            "ms": 82.8837,
+            "peak_working_set_bytes": 10223616,
+            "peak_commit_bytes": 5677056
+          }
+        ]
+      },
+      "after": {
+        "p50_ms": 66.6831,
+        "p95_ms": 150.0266,
+        "peak_working_set_median_bytes": 10219520,
+        "peak_working_set_max_bytes": 10256384,
+        "peak_commit_median_bytes": 5689344,
+        "samples": [
+          {
+            "ms": 57.81,
+            "peak_working_set_bytes": 10215424,
+            "peak_commit_bytes": 5701632
+          },
+          {
+            "ms": 150.0266,
+            "peak_working_set_bytes": 10227712,
+            "peak_commit_bytes": 5705728
+          },
+          {
+            "ms": 54.3444,
+            "peak_working_set_bytes": 10215424,
+            "peak_commit_bytes": 5668864
+          },
+          {
+            "ms": 50.0016,
+            "peak_working_set_bytes": 10219520,
+            "peak_commit_bytes": 5705728
+          },
+          {
+            "ms": 85.0469,
+            "peak_working_set_bytes": 10219520,
+            "peak_commit_bytes": 5668864
+          },
+          {
+            "ms": 58.759,
+            "peak_working_set_bytes": 10211328,
+            "peak_commit_bytes": 5685248
+          },
+          {
+            "ms": 132.1051,
+            "peak_working_set_bytes": 10215424,
+            "peak_commit_bytes": 5689344
+          },
+          {
+            "ms": 66.6831,
+            "peak_working_set_bytes": 10256384,
+            "peak_commit_bytes": 5718016
+          },
+          {
+            "ms": 99.004,
+            "peak_working_set_bytes": 10219520,
+            "peak_commit_bytes": 5668864
+          }
+        ]
+      },
+      "speedup_p50": 1.0198521064557586,
+      "result_sha256": "aa9ffc1791fea731052d19db2ebe2736657e25638a3840ca2dba4338da9b3456"
+    },
+    "chain_12000": {
+      "before": {
+        "p50_ms": 171.5979,
+        "p95_ms": 595.8939,
+        "peak_working_set_median_bytes": 19341312,
+        "peak_working_set_max_bytes": 19345408,
+        "peak_commit_median_bytes": 14974976,
+        "samples": [
+          {
+            "ms": 162.3736,
+            "peak_working_set_bytes": 19341312,
+            "peak_commit_bytes": 14979072
+          },
+          {
+            "ms": 186.6133,
+            "peak_working_set_bytes": 19345408,
+            "peak_commit_bytes": 14974976
+          },
+          {
+            "ms": 171.5979,
+            "peak_working_set_bytes": 19345408,
+            "peak_commit_bytes": 14979072
+          },
+          {
+            "ms": 216.179,
+            "peak_working_set_bytes": 19337216,
+            "peak_commit_bytes": 14962688
+          },
+          {
+            "ms": 130.2669,
+            "peak_working_set_bytes": 19345408,
+            "peak_commit_bytes": 14970880
+          },
+          {
+            "ms": 595.8939,
+            "peak_working_set_bytes": 19341312,
+            "peak_commit_bytes": 14970880
+          },
+          {
+            "ms": 161.8632,
+            "peak_working_set_bytes": 19341312,
+            "peak_commit_bytes": 14991360
+          },
+          {
+            "ms": 124.8055,
+            "peak_working_set_bytes": 19345408,
+            "peak_commit_bytes": 14979072
+          },
+          {
+            "ms": 473.4291,
+            "peak_working_set_bytes": 19341312,
+            "peak_commit_bytes": 14966784
+          }
+        ]
+      },
+      "after": {
+        "p50_ms": 159.7969,
+        "p95_ms": 240.0411,
+        "peak_working_set_median_bytes": 19329024,
+        "peak_working_set_max_bytes": 19333120,
+        "peak_commit_median_bytes": 14970880,
+        "samples": [
+          {
+            "ms": 159.7969,
+            "peak_working_set_bytes": 19320832,
+            "peak_commit_bytes": 14958592
+          },
+          {
+            "ms": 166.2274,
+            "peak_working_set_bytes": 19333120,
+            "peak_commit_bytes": 14995456
+          },
+          {
+            "ms": 99.8898,
+            "peak_working_set_bytes": 19333120,
+            "peak_commit_bytes": 14970880
+          },
+          {
+            "ms": 235.3369,
+            "peak_working_set_bytes": 19329024,
+            "peak_commit_bytes": 14966784
+          },
+          {
+            "ms": 128.9365,
+            "peak_working_set_bytes": 19329024,
+            "peak_commit_bytes": 14966784
+          },
+          {
+            "ms": 240.0411,
+            "peak_working_set_bytes": 19324928,
+            "peak_commit_bytes": 14966784
+          },
+          {
+            "ms": 105.3366,
+            "peak_working_set_bytes": 19333120,
+            "peak_commit_bytes": 14970880
+          },
+          {
+            "ms": 162.3154,
+            "peak_working_set_bytes": 19329024,
+            "peak_commit_bytes": 14991360
+          },
+          {
+            "ms": 117.4775,
+            "peak_working_set_bytes": 19329024,
+            "peak_commit_bytes": 14970880
+          }
+        ]
+      },
+      "speedup_p50": 1.07384999333529,
+      "result_sha256": "5eab8a88951574ef0d5a8c04e88fef7ba4406ec4566bb971cd5ae3ec553754e7"
+    }
+  },
+  "model_calls": 0,
+  "binary_bytes": {
+    "before": 5079040,
+    "after": 5080064
+  },
+  "recheck": {
+    "cases": {
+      "chain_12000": {
+        "after": {
+          "p50_ms": 51.7274,
+          "p95_ms": 55.8315,
+          "samples_ms": [
+            43.1068,
+            44.3497,
+            46.015,
+            51.7274,
+            55.0439,
+            55.5475,
+            55.8315
+          ]
+        },
+        "before": {
+          "p50_ms": 58.9612,
+          "p95_ms": 61.6709,
+          "samples_ms": [
+            43.466499999999996,
+            46.3222,
+            56.923899999999996,
+            58.9612,
+            59.802800000000005,
+            60.5962,
+            61.6709
+          ]
+        },
+        "binary_bytes": {
+          "after": 5080064,
+          "before": 5079040
+        },
+        "result_sha256": "5eab8a88951574ef0d5a8c04e88fef7ba4406ec4566bb971cd5ae3ec553754e7",
+        "speedup_p50": 1.139844647130921
+      },
+      "dense_diamond_3000": {
+        "after": {
+          "p50_ms": 22.2399,
+          "p95_ms": 27.022000000000002,
+          "samples_ms": [
+            21.116300000000003,
+            21.4401,
+            21.6577,
+            22.2399,
+            23.6628,
+            23.9007,
+            27.022000000000002
+          ]
+        },
+        "before": {
+          "p50_ms": 25.2316,
+          "p95_ms": 30.165,
+          "samples_ms": [
+            20.693099999999998,
+            20.875899999999998,
+            21.935799999999997,
+            25.2316,
+            29.0307,
+            29.2102,
+            30.165
+          ]
+        },
+        "binary_bytes": {
+          "after": 5080064,
+          "before": 5079040
+        },
+        "result_sha256": "aa9ffc1791fea731052d19db2ebe2736657e25638a3840ca2dba4338da9b3456",
+        "speedup_p50": 1.1345194897459072
+      },
+      "sparse_diamond_tail_18000": {
+        "after": {
+          "p50_ms": 62.5442,
+          "p95_ms": 87.41290000000001,
+          "samples_ms": [
+            53.7245,
+            55.0285,
+            55.537000000000006,
+            62.5442,
+            62.6526,
+            76.25619999999999,
+            87.41290000000001
+          ]
+        },
+        "before": {
+          "p50_ms": 76.746,
+          "p95_ms": 93.5312,
+          "samples_ms": [
+            66.0232,
+            69.3092,
+            76.6962,
+            76.746,
+            77.3404,
+            88.3142,
+            93.5312
+          ]
+        },
+        "binary_bytes": {
+          "after": 5080064,
+          "before": 5079040
+        },
+        "result_sha256": "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db",
+        "speedup_p50": 1.2270682173566854
+      },
+      "sparse_diamonds_18000": {
+        "after": {
+          "p50_ms": 67.3191,
+          "p95_ms": 107.3942,
+          "samples_ms": [
+            61.2722,
+            66.271,
+            67.1625,
+            67.3191,
+            84.7773,
+            85.4811,
+            107.3942
+          ]
+        },
+        "before": {
+          "p50_ms": 515.8265,
+          "p95_ms": 535.697,
+          "samples_ms": [
+            469.7432,
+            474.1219,
+            499.10510000000005,
+            515.8265,
+            519.8015,
+            532.5226,
+            535.697
+          ]
+        },
+        "binary_bytes": {
+          "after": 5080064,
+          "before": 5079040
+        },
+        "result_sha256": "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db",
+        "speedup_p50": 7.6624093310813715
+      }
+    },
+    "kind": "poteto_sparse_cli_comparison",
+    "model_calls": 0,
+    "peak_memory_measured": false,
+    "samples_per_arm": 7,
+    "warmups_per_arm": 2
+  },
+  "recheck_note": "All task-owned Windows, Linux and macOS release builds finished before recheck. Native comparison CLI wall time; memory from the first measurement.",
+  "kernel_samples": {
+    "repeated_diamonds": {
+      "n": 18000,
+      "before_ms": [
+        354.1647,
+        359.8809,
+        377.3042,
+        379.3571,
+        385.6621
+      ],
+      "after_ms": [
+        0.5106,
+        0.5249,
+        0.5331,
+        0.5361,
+        0.5373
+      ],
+      "median_ratio": 707.755
+    },
+    "interleaved_isolated_vertices": {
+      "n": 18000,
+      "before_ms": [
+        86.55799999999999,
+        88.67840000000001,
+        91.6655,
+        91.8044,
+        95.79169999999999
+      ],
+      "after_ms": [
+        95.58840000000001,
+        102.3648,
+        102.38940000000001,
+        105.3158,
+        107.8531
+      ],
+      "median_ratio": 0.895
+    }
+  },
+  "release_test_counts": {
+    "windows": {
+      "ballistic": 20,
+      "evidence": 91,
+      "process": 12,
+      "transport": 13
+    },
+    "linux": {
+      "ballistic": 20,
+      "evidence": 91,
+      "process": 2,
+      "transport": 13
+    },
+    "macos": {
+      "ballistic": 20,
+      "evidence": 91,
+      "process": 2,
+      "transport": 13
+    }
+  }
+}

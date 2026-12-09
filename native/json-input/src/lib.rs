@@ -114,8 +114,12 @@ impl<'a> Parser<'a> {
         loop {
             let key = self.string()?;
             self.expect(b':')?;
-            require(!map.contains_key(&key), "duplicate_json_field")?;
-            map.insert(key, self.value(depth + 1)?);
+            match map.entry(key) {
+                serde_json::map::Entry::Occupied(_) => return Err("duplicate_json_field".into()),
+                serde_json::map::Entry::Vacant(entry) => {
+                    entry.insert(self.value(depth + 1)?);
+                }
+            }
             if self.eat(b'}') {
                 break;
             }

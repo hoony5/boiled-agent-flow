@@ -89,24 +89,46 @@ fn dense(children: &[Vec<usize>], order: &[usize], words: usize) -> Vec<usize> {
 }
 fn sparse(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
     let mut counts = vec![0usize; children.len()];
+    let mut rank = vec![0usize; children.len()];
+    for (position, &node) in order.iter().enumerate() {
+        rank[node] = position;
+    }
+    // Inclusive maximum reachable topological position, including self.
+    let mut last = rank.clone();
     let mut marks = vec![0usize; children.len()];
     let mut stack = Vec::new();
     for &i in order.iter().rev() {
+        let end = children[i]
+            .iter()
+            .map(|&j| last[j])
+            .max()
+            .unwrap_or(rank[i]);
+        last[i] = end;
         counts[i] = match children[i].as_slice() {
             [] => 0,
             [j] => 1 + counts[*j],
             ds => {
+                // All descendants of j are strictly later than j and at
+                // most end. Equality proves every position in [rank[j],end]
+                // is reachable through j. Count that entire suffix once.
+                let cut = ds
+                    .iter()
+                    .copied()
+                    .filter(|&j| counts[j] == end - rank[j])
+                    .map(|j| rank[j])
+                    .min()
+                    .unwrap_or(end + 1);
                 let mark = i + 1;
                 stack.clear();
-                for &j in ds {
+                for &j in ds.iter().filter(|&&j| rank[j] < cut) {
                     marks[j] = mark;
                     stack.push(j);
                 }
-                let mut count = 0;
+                let mut count = end + 1 - cut;
                 while let Some(j) = stack.pop() {
                     count += 1;
                     for &child in &children[j] {
-                        if marks[child] != mark {
+                        if rank[child] < cut && marks[child] != mark {
                             marks[child] = mark;
                             stack.push(child);
                         }
@@ -125,7 +147,7 @@ mod sparse_properties {
     use proptest::prelude::*;
     proptest! {
         #[test]
-        fn single_child_reuse_preserves_exact_reachability(
+        fn sparse_reuse_preserves_exact_reachability(
             n in 1usize..25,
             mask in prop::collection::vec(any::<bool>(), 625),
             labels in prop::collection::vec(any::<u32>(),25)
@@ -152,6 +174,31 @@ mod sparse_properties {
             let oracle: Vec<_> = reach.iter().map(|row|row.iter().filter(|&&x|x).count()).collect();
             prop_assert_eq!(sparse(&children,&order),oracle);
         }
+    }
+
+    #[test]
+    fn suffix_reuse_does_not_count_unrelated_vertices() {
+        // Interleaved, unrelated vertices make the topological interval
+        // larger than the reachable set. A count alone must not fill gaps.
+        let children = vec![
+            vec![1, 3],
+            vec![4],
+            vec![],
+            vec![4],
+            vec![6],
+            vec![],
+            vec![],
+        ];
+        assert_eq!(
+            sparse(&children, &[0, 1, 2, 3, 4, 5, 6]),
+            vec![4, 2, 0, 2, 1, 0, 0]
+        );
+        // Reorder disconnected vertices beyond the maximum reachable rank;
+        // the proven suffix now stops at the last reachable vertex.
+        assert_eq!(
+            sparse(&children, &[0, 1, 3, 4, 6, 2, 5]),
+            vec![4, 2, 0, 2, 1, 0, 0]
+        );
     }
 }
 pub fn occupancy(rows: &[Value], actors: &[String]) -> Result<Value> {
