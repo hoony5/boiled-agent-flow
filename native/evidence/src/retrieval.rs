@@ -430,8 +430,11 @@ pub fn search(args: Search) -> Result<Value> {
         filters(&args.owners, &args.dimensions, 256)?;
         return Ok(result(&args, Context::default(), 0));
     }
-    let conn = store::open(&args.db)?;
-    let mut rows = candidates(&conn, &tokens, &args.owners, &args.dimensions, 256)?;
+    let mut conn = store::open(&args.db)?;
+    // A single read snapshot avoids acquiring and releasing a SQLite read
+    // transaction for every guard query. Keep caller-owned assemble() unchanged.
+    let tx = sql(conn.transaction_with_behavior(rusqlite::TransactionBehavior::Deferred))?;
+    let mut rows = candidates(&tx, &tokens, &args.owners, &args.dimensions, 256)?;
     for hit in &mut rows {
         rank(hit, &tokens)?;
     }
@@ -442,7 +445,8 @@ pub fn search(args: Search) -> Result<Value> {
             .then(a["chunk_id"].as_str().cmp(&b["chunk_id"].as_str()))
     });
     let count = rows.len();
-    let state = assemble(&conn, rows, args.budget_bytes, &args.roots)?;
+    let state = assemble(&tx, rows, args.budget_bytes, &args.roots)?;
+    sql(tx.commit())?;
     Ok(result(&args, state, count))
 }
 fn result(args: &Search, state: Context, count: usize) -> Value {
@@ -559,3 +563,7 @@ mod stage_profile {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "retrieval/context_profile.rs"]
+mod context_profile;

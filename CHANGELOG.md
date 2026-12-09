@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use a single deferred read-only SQLite snapshot for native RAG search candidates and guard selection, preserving source verification and caller-owned assembly. Record [context substage and paired search measurements](docs/native-v0220-read-snapshot-verification.md).
+
 - Flatten validated dependency and reverse adjacency into contiguous edge arrays with indexed ranges, retaining traversal and validation contracts. Record paired latency, process peak memory and an optional RAG stage diagnostic in [compact graph verification](docs/native-v0220-compact-verification.md).
 
 - Prune unreachable target blocks and zero word prefixes using topological bitset coordinates; preserve exact descendant counts and the existing matrix bound.
