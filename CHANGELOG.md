@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Flatten validated dependency and reverse adjacency into contiguous edge arrays with indexed ranges, retaining traversal and validation contracts. Record paired latency, process peak memory and an optional RAG stage diagnostic in [compact graph verification](docs/native-v0220-compact-verification.md).
+
 - Prune unreachable target blocks and zero word prefixes using topological bitset coordinates; preserve exact descendant counts and the existing matrix bound.
 - Reuse lexical matching weights and normalized fields in skill ranking while preserving duplicate-token scores and multiword aliases. Record paired CLI latency and process memory in [hotpath verification](docs/native-v0220-hotpath-verification.md).
 

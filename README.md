@@ -92,7 +92,7 @@ See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the d
 
 ## Public scope (v0.22.0)
 
-The public native foundation includes indexed DAG dispatch, lower-copy artifact snapshots, empirical interval candidates evaluated against held-out observations, and hardened SSE terminal handling. General DAG dispatch counts distinct descendants exactly. These are provider-independent computations and verification primitives, not execution authorization or demonstrated model quality. See [full three-platform baseline](docs/native-v0220-dispatch-verification.md), [subsequent bounded-dispatch verification](docs/native-v0220-blocked-verification.md), and [Windows hotpath measurements](docs/native-v0220-hotpath-verification.md).
+The public native foundation includes indexed DAG dispatch, lower-copy artifact snapshots, empirical interval candidates evaluated against held-out observations, and hardened SSE terminal handling. General DAG dispatch counts distinct descendants exactly. These are provider-independent computations and verification primitives, not execution authorization or demonstrated model quality. See [full three-platform baseline](docs/native-v0220-dispatch-verification.md), [subsequent bounded-dispatch verification](docs/native-v0220-blocked-verification.md), and [compact graph and retrieval measurements](docs/native-v0220-compact-verification.md).
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. The default offline cores do not launch models, execute worker commands, or install hooks. A separately built optional Windows process library can execute an explicitly caller-approved command; it is not an agent runtime or authorization boundary.
 
@@ -170,7 +170,7 @@ cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --examp
 cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload -- --ranked
 ~~~
 
-See [migration verification](docs/native-v0220-verification.md) and [full three-platform baseline](docs/native-v0220-dispatch-verification.md), [subsequent bounded-dispatch verification](docs/native-v0220-blocked-verification.md), and [Windows hotpath measurements](docs/native-v0220-hotpath-verification.md). Removal of Python imports and console scripts is an intentional source-API break. Earlier implementations and measurements remain at [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0). The private host is outside this migration. See [historical integration records](ARCHITECTURE.md#native-evidence-and-qa-v060) and [changelog](CHANGELOG.md) for earlier stages; they do not define current runtime dependencies.
+See [migration verification](docs/native-v0220-verification.md) and [full three-platform baseline](docs/native-v0220-dispatch-verification.md), [subsequent bounded-dispatch verification](docs/native-v0220-blocked-verification.md), and [compact graph and retrieval measurements](docs/native-v0220-compact-verification.md). Removal of Python imports and console scripts is an intentional source-API break. Earlier implementations and measurements remain at [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0). The private host is outside this migration. See [historical integration records](ARCHITECTURE.md#native-evidence-and-qa-v060) and [changelog](CHANGELOG.md) for earlier stages; they do not define current runtime dependencies.
 
 ## License
 

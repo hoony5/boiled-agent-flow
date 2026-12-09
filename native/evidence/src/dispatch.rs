@@ -1,5 +1,8 @@
 //! Pure scheduling projections. No worker creation, admission or approval.
-use crate::{common::*, graph};
+use crate::{
+    common::*,
+    graph::{self, Adjacency},
+};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -26,13 +29,7 @@ pub fn priority(tasks: &Value) -> Result<Value> {
             .map(|i| names[i])
             .collect::<Vec<_>>()));
     }
-    let mut children = vec![Vec::new(); n];
-    // Appending in topological order places ancestors before descendants.
-    for &i in &order {
-        for &j in &parents[i] {
-            children[j].push(i);
-        }
-    }
+    let children = parents.transpose(&order);
     let counts =
         if parents.iter().all(|ds| ds.len() <= 1) || children.iter().all(|ds| ds.len() <= 1) {
             linear_counts(&children, &order)
@@ -50,7 +47,7 @@ pub fn priority(tasks: &Value) -> Result<Value> {
         .map(|i| names[i])
         .collect::<Vec<_>>()))
 }
-fn linear_counts(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
+fn linear_counts(children: &Adjacency, order: &[usize]) -> Vec<usize> {
     let mut counts = vec![0; children.len()];
     for &i in order.iter().rev() {
         counts[i] = children[i].iter().map(|&j| 1 + counts[j]).sum();
@@ -59,8 +56,8 @@ fn linear_counts(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
 }
 
 fn component_counts(
-    children: &[Vec<usize>],
-    parents: &[Vec<usize>],
+    children: &Adjacency,
+    parents: &Adjacency,
     order: &[usize],
     budget: usize,
 ) -> Vec<usize> {
@@ -111,10 +108,8 @@ fn component_counts(
         for (index, &i) in nodes.iter().enumerate() {
             local[i] = index;
         }
-        let edges: Vec<Vec<usize>> = nodes
-            .iter()
-            .map(|&i| children[i].iter().map(|&j| local[j]).collect())
-            .collect();
+        let edges =
+            Adjacency::from_rows(nodes.iter().map(|&i| children[i].iter().map(|&j| local[j])));
         let topology: Vec<_> = (0..nodes.len()).collect();
         for (i, count) in nodes
             .into_iter()
@@ -126,7 +121,7 @@ fn component_counts(
     counts
 }
 
-fn connected_counts(children: &[Vec<usize>], order: &[usize], budget: usize) -> Vec<usize> {
+fn connected_counts(children: &Adjacency, order: &[usize], budget: usize) -> Vec<usize> {
     let n = children.len();
     if n == 0 {
         return vec![];
@@ -162,7 +157,7 @@ fn connected_counts(children: &[Vec<usize>], order: &[usize], budget: usize) -> 
 // Each block represents disjoint target IDs. A row contains only reachable
 // targets in the current block, never the source vertex itself. Summing
 // popcounts therefore counts distinct descendants exactly.
-fn bitsets(children: &[Vec<usize>], order: &[usize], width: usize) -> Vec<usize> {
+fn bitsets(children: &Adjacency, order: &[usize], width: usize) -> Vec<usize> {
     let n = children.len();
     let total = n.div_ceil(64);
     let mut counts = vec![0; n];
@@ -223,7 +218,7 @@ fn bitsets(children: &[Vec<usize>], order: &[usize], width: usize) -> Vec<usize>
     counts
 }
 
-fn sparse(children: &[Vec<usize>], order: &[usize], mut work: Option<usize>) -> Option<Vec<usize>> {
+fn sparse(children: &Adjacency, order: &[usize], mut work: Option<usize>) -> Option<Vec<usize>> {
     let mut counts = vec![0usize; children.len()];
     let mut rank = vec![0usize; children.len()];
     for (position, &node) in order.iter().enumerate() {
@@ -240,7 +235,7 @@ fn sparse(children: &[Vec<usize>], order: &[usize], mut work: Option<usize>) -> 
             .max()
             .unwrap_or(rank[i]);
         last[i] = end;
-        counts[i] = match children[i].as_slice() {
+        counts[i] = match &children[i] {
             [] => 0,
             [j] => 1 + counts[*j],
             ds => {
@@ -284,6 +279,10 @@ fn sparse(children: &[Vec<usize>], order: &[usize], mut work: Option<usize>) -> 
 mod sparse_properties {
     use super::*;
     use proptest::prelude::*;
+
+    fn compact(rows: &[Vec<usize>]) -> Adjacency {
+        Adjacency::from_rows(rows.iter().map(|r| r.iter().copied()))
+    }
     proptest! {
         #[test]
         fn sparse_reuse_preserves_exact_reachability(
@@ -311,13 +310,13 @@ mod sparse_properties {
                 }
             }
             let oracle: Vec<_> = reach.iter().map(|row|row.iter().filter(|&&x|x).count()).collect();
-            prop_assert_eq!(&sparse(&children,&order,None).unwrap(),&oracle);
-            prop_assert_eq!(&bitsets(&children,&order,1),&oracle);
+            prop_assert_eq!(&sparse(&compact(&children),&order,None).unwrap(),&oracle);
+            prop_assert_eq!(&bitsets(&compact(&children),&order,1),&oracle);
             let mut parents = vec![vec![];n];
             for (i,ds) in children.iter().enumerate() {
                 for &j in ds { parents[j].push(i); }
             }
-            prop_assert_eq!(component_counts(&children,&parents,&order,n),oracle);
+            prop_assert_eq!(component_counts(&compact(&children),&compact(&parents),&order,n),oracle);
         }
     }
 
@@ -335,13 +334,13 @@ mod sparse_properties {
             vec![],
         ];
         assert_eq!(
-            sparse(&children, &[0, 1, 2, 3, 4, 5, 6], None).unwrap(),
+            sparse(&compact(&children), &[0, 1, 2, 3, 4, 5, 6], None).unwrap(),
             vec![4, 2, 0, 2, 1, 0, 0]
         );
         // Reorder disconnected vertices beyond the maximum reachable rank;
         // the proven suffix now stops at the last reachable vertex.
         assert_eq!(
-            sparse(&children, &[0, 1, 3, 4, 6, 2, 5], None).unwrap(),
+            sparse(&compact(&children), &[0, 1, 3, 4, 6, 2, 5], None).unwrap(),
             vec![4, 2, 0, 2, 1, 0, 0]
         );
     }
@@ -383,9 +382,9 @@ mod sparse_properties {
             }
             let oracle=dfs_oracle(&children);
             for width in [1,2,n.div_ceil(64)] {
-                prop_assert_eq!(&bitsets(&children,&order,width),&oracle);
+                prop_assert_eq!(&bitsets(&compact(&children),&order,width),&oracle);
             }
-            prop_assert_eq!(component_counts(&children,&parents,&order,n),oracle);
+            prop_assert_eq!(component_counts(&compact(&children),&compact(&parents),&order,n),oracle);
         }
     }
 
@@ -415,9 +414,9 @@ mod sparse_properties {
         let order: Vec<_> = (0..n).collect();
         let oracle = dfs_oracle(&children);
         let work = 8 * (n + children.iter().map(Vec::len).sum::<usize>());
-        assert!(sparse(&children, &order, Some(work)).is_none());
-        assert_eq!(connected_counts(&children, &order, n), oracle);
-        assert_eq!(connected_counts(&children, &order, n - 1), oracle);
+        assert!(sparse(&compact(&children), &order, Some(work)).is_none());
+        assert_eq!(connected_counts(&compact(&children), &order, n), oracle);
+        assert_eq!(connected_counts(&compact(&children), &order, n - 1), oracle);
     }
 }
 pub fn occupancy(rows: &[Value], actors: &[String]) -> Result<Value> {

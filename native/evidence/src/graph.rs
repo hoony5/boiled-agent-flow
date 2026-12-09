@@ -9,9 +9,84 @@ use std::{
 static ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:[a-z][a-z0-9_-]{0,63}|[a-z][a-z0-9]{1,2}-[A-Z][A-Z0-9]{1,3}-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,}))\z").unwrap()
 });
+// Compact indexed rows: one contiguous edge allocation, and one range per
+// vertex. Ranges rather than prefix offsets also preserve the original JSON
+// map's validation order if a caller enables insertion-ordered maps.
+pub(crate) struct Adjacency {
+    rows: Vec<std::ops::Range<usize>>,
+    edges: Vec<usize>,
+}
+
+impl Adjacency {
+    fn empty(n: usize) -> Self {
+        Self {
+            rows: vec![0..0; n],
+            edges: Vec::new(),
+        }
+    }
+
+    pub(crate) fn from_rows<I, R>(rows: I) -> Self
+    where
+        I: IntoIterator<Item = R>,
+        R: IntoIterator<Item = usize>,
+    {
+        let rows = rows.into_iter();
+        let mut result = Self {
+            rows: Vec::with_capacity(rows.size_hint().0),
+            edges: Vec::new(),
+        };
+        for row in rows {
+            let start = result.edges.len();
+            result.edges.extend(row);
+            result.rows.push(start..result.edges.len());
+        }
+        result
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &[usize]> + '_ {
+        self.rows.iter().map(|r| &self.edges[r.clone()])
+    }
+
+    // Fill each reverse row in the caller's order without allocating a
+    // separate vector or cursor table for every vertex.
+    pub(crate) fn transpose(&self, order: &[usize]) -> Self {
+        let mut result = Self::empty(self.len());
+        for &j in &self.edges {
+            result.rows[j].end += 1;
+        }
+        let mut end = 0;
+        for row in &mut result.rows {
+            let degree = row.end;
+            *row = end..end;
+            end += degree;
+        }
+        result.edges.resize(end, 0);
+        for &i in order {
+            for &j in &self[i] {
+                let row = &mut result.rows[j];
+                result.edges[row.end] = i;
+                row.end += 1;
+            }
+        }
+        result
+    }
+}
+
+impl std::ops::Index<usize> for Adjacency {
+    type Output = [usize];
+
+    fn index(&self, i: usize) -> &Self::Output {
+        &self.edges[self.rows[i].clone()]
+    }
+}
+
 pub(crate) struct Graph<'a> {
     pub names: Vec<&'a str>,
-    pub parents: Vec<Vec<usize>>,
+    pub parents: Adjacency,
     pub order: Vec<usize>,
 }
 fn id(s: &str, label: &str) -> Result<()> {
@@ -29,16 +104,20 @@ pub(crate) fn validated(tasks: &Value) -> Result<Graph<'_>> {
     let mut names: Vec<_> = rows.keys().map(String::as_str).collect();
     names.sort_unstable();
     let n = names.len();
-    let mut parents = vec![Vec::new(); n];
+    let mut parents = Adjacency::empty(n);
     let mut seen = vec![usize::MAX; n];
     let mut invalid: Option<usize> = None;
-    for (tid, task) in rows {
+    for (position, (tid, task)) in rows.iter().enumerate() {
         id(tid, "task_id")?;
-        let index = names.binary_search(&tid.as_str()).unwrap();
+        let index = if names[position] == tid.as_str() {
+            position
+        } else {
+            names.binary_search(&tid.as_str()).unwrap()
+        };
         let deps = task["depends_on"]
             .as_array()
             .ok_or_else(|| format!("invalid_task_dependencies:{tid}"))?;
-        let mut out = Vec::with_capacity(deps.len());
+        let start = parents.edges.len();
         // Preserve validation precedence: malformed/duplicate IDs precede
         // the later unknown/self-dependency check, even on different rows.
         let mut unknown = BTreeSet::new();
@@ -49,7 +128,7 @@ pub(crate) fn validated(tasks: &Value) -> Result<Graph<'_>> {
                 Ok(p) => {
                     let duplicate = seen[p] == index;
                     seen[p] = index;
-                    out.push(p);
+                    parents.edges.push(p);
                     if p == index {
                         invalid = Some(invalid.map_or(index, |i| i.min(index)));
                     }
@@ -64,7 +143,7 @@ pub(crate) fn validated(tasks: &Value) -> Result<Graph<'_>> {
                 return Err(format!("duplicate_dependency:{tid}"));
             }
         }
-        parents[index] = out;
+        parents.rows[index] = start..parents.edges.len();
     }
     if let Some(index) = invalid {
         return Err(format!("unknown_or_self_dependency:{}", names[index]));

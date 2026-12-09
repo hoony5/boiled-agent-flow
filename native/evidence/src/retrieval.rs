@@ -450,3 +450,112 @@ fn result(args: &Search, state: Context, count: usize) -> Value {
         "selected_chunk_count":state.hits.len(),"hits":state.hits,"candidate_count":count,"used_bytes":state.used,
         "budget_bytes":args.budget_bytes,"skipped_for_budget":state.skipped,"model_calls":0})
 }
+
+#[cfg(test)]
+mod stage_profile {
+    use super::*;
+    use std::time::Instant;
+
+    // Manual diagnostic, excluded from normal regression execution. Time
+    // the actual retrieval helpers independently without production probes.
+    #[test]
+    #[ignore = "manual RAG stage profile"]
+    fn rag_stage_profile() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("corpus");
+        std::fs::create_dir(&root).unwrap();
+        let db = d.path().join("index.sqlite3");
+        let entries: Vec<_> = (0..80)
+            .map(|i| {
+                let path = root.join(format!("source-{i:04}.md"));
+                let mut text = format!("# Source {i}\n");
+                for j in 0..8 {
+                    text.push_str(&format!("## Procedure {j}\nVerify transaction rollback before recovery. Preserve the snapshot and artifact evidence.\n"));
+                }
+                std::fs::write(&path, text).unwrap();
+                store::Entry {
+                    name: format!("owner-{i:04}"),
+                    path,
+                    sha256: None,
+                    references: vec![],
+                    skipped_references: 0,
+                }
+            })
+            .collect();
+        store::rebuild(&db, entries, std::slice::from_ref(&root)).unwrap();
+        let args = Search {
+            db,
+            roots: vec![root],
+            question: "Verify transaction rollback snapshot recovery artifact evidence".into(),
+            aliases: vec!["verify transaction".into()],
+            ignored_terms: vec![],
+            owners: vec![],
+            dimensions: vec![],
+            budget_bytes: 16000,
+        };
+        let expected = search(
+            serde_json::from_value(json!({
+                "db":args.db,"roots":args.roots,"question":args.question,
+                "aliases":args.aliases,"budget_bytes":args.budget_bytes
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let mut samples = [vec![], vec![], vec![], vec![]];
+        let mut selected = 0;
+        let mut candidate_count = 0;
+        for i in 0..23 {
+            let t = Instant::now();
+            let tokens = terms(&args.question, &args.aliases, &args.ignored_terms).unwrap();
+            let conn = store::open(&args.db).unwrap();
+            let open = t.elapsed();
+            let t = Instant::now();
+            let mut rows = candidates(&conn, &tokens, &args.owners, &args.dimensions, 256).unwrap();
+            let query = t.elapsed();
+            let t = Instant::now();
+            for hit in &mut rows {
+                rank(hit, &tokens).unwrap();
+            }
+            rows.sort_by(|a, b| {
+                b["retrieval_score"]
+                    .as_u64()
+                    .cmp(&a["retrieval_score"].as_u64())
+                    .then(a["chunk_id"].as_str().cmp(&b["chunk_id"].as_str()))
+            });
+            let ranking = t.elapsed();
+            let t = Instant::now();
+            candidate_count = rows.len();
+            let state = assemble(&conn, rows, args.budget_bytes, &args.roots).unwrap();
+            let assembly = t.elapsed();
+            selected = state.hits.len();
+            assert_eq!(result(&args, state, candidate_count), expected);
+            if i >= 2 {
+                for (values, elapsed) in samples.iter_mut().zip([open, query, ranking, assembly]) {
+                    values.push(elapsed.as_secs_f64() * 1000.0);
+                }
+            }
+        }
+        let stages: serde_json::Map<_, _> = [
+            "terms_open",
+            "sqlite_candidates",
+            "rank_sort",
+            "verified_assembly",
+        ]
+        .into_iter()
+        .zip(samples)
+        .map(|(name, mut values)| {
+            values.sort_by(f64::total_cmp);
+            (
+                name.to_owned(),
+                json!({"p50_ms":values[values.len()/2],
+                    "p95_ms":values[(values.len()*95).div_ceil(100)-1],"samples_ms":values}),
+            )
+        })
+        .collect();
+        println!(
+            "RAG_STAGE_PROFILE={}",
+            json!({"samples":21,"warmups":2,
+            "candidates":candidate_count,"selected":selected,"stages":stages})
+        );
+    }
+}

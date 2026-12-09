@@ -92,7 +92,7 @@ flowchart TD
 
 ## 공개 범위 (v0.22.0)
 
-공개 네이티브 기반은 인덱스 기반 DAG 우선순위 계산, 복사를 줄인 산출물 스냅샷, 독립 홀드아웃으로 평가하는 경험적 구간 후보, SSE 종료 검증을 제공한다. 일반 DAG도 중복 후손을 제외한 정확한 결과를 유지한다. 이는 공급자 독립적 계산 및 검증 기반이며, 실행 권한이나 실제 모델 품질의 증명이 아니다. [3개 플랫폼 전체 기준선 검증](docs/native-v0220-dispatch-verification.md), [후속 제한형 DAG 검증](docs/native-v0220-blocked-verification.md), [Windows 핫패스 실측](docs/native-v0220-hotpath-verification.md)을 참고한다.
+공개 네이티브 기반은 인덱스 기반 DAG 우선순위 계산, 복사를 줄인 산출물 스냅샷, 독립 홀드아웃으로 평가하는 경험적 구간 후보, SSE 종료 검증을 제공한다. 일반 DAG도 중복 후손을 제외한 정확한 결과를 유지한다. 이는 공급자 독립적 계산 및 검증 기반이며, 실행 권한이나 실제 모델 품질의 증명이 아니다. [3개 플랫폼 전체 기준선 검증](docs/native-v0220-dispatch-verification.md), [후속 제한형 DAG 검증](docs/native-v0220-blocked-verification.md), [연속 그래프 및 검색 단계 실측](docs/native-v0220-compact-verification.md)을 참고한다.
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 기반이다. 기본 오프라인 코어는 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다. 별도 빌드한 Windows 프로세스 라이브러리는 호스트가 명시적으로 승인한 명령을 실행할 수 있지만, 전체 에이전트 런타임이나 권한 판정기는 아니다.
 
@@ -170,7 +170,7 @@ cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --examp
 cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload -- --ranked
 ~~~
 
-[이관 검증](docs/native-v0220-verification.md)과 [3개 플랫폼 전체 기준선 검증](docs/native-v0220-dispatch-verification.md), [후속 제한형 DAG 검증](docs/native-v0220-blocked-verification.md), [Windows 핫패스 실측](docs/native-v0220-hotpath-verification.md)을 참고한다. Python import API 및 콘솔 스크립트 제거는 의도적인 호환성 변경이다. 이전 구현과 실측은 [v0.21.0 태그](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0)에 보존한다. 비공개 호스트는 이번 이관 범위가 아니다. 이전 단계는 [아키텍처의 이관 기록](ARCHITECTURE.ko.md#네이티브-evidence-rag-및-qa-v060)과 [변경 이력](CHANGELOG.md)에 보존하며, 현재 런타임의 의존성을 의미하지 않는다.
+[이관 검증](docs/native-v0220-verification.md)과 [3개 플랫폼 전체 기준선 검증](docs/native-v0220-dispatch-verification.md), [후속 제한형 DAG 검증](docs/native-v0220-blocked-verification.md), [연속 그래프 및 검색 단계 실측](docs/native-v0220-compact-verification.md)을 참고한다. Python import API 및 콘솔 스크립트 제거는 의도적인 호환성 변경이다. 이전 구현과 실측은 [v0.21.0 태그](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0)에 보존한다. 비공개 호스트는 이번 이관 범위가 아니다. 이전 단계는 [아키텍처의 이관 기록](ARCHITECTURE.ko.md#네이티브-evidence-rag-및-qa-v060)과 [변경 이력](CHANGELOG.md)에 보존하며, 현재 런타임의 의존성을 의미하지 않는다.
 
 ## 라이선스
 
