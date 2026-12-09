@@ -128,7 +128,7 @@ cargo build --release --locked --manifest-path native/transport/Cargo.toml
 cargo build --release --locked --manifest-path native/process/Cargo.toml
 ~~~
 
-For repeated builds of all crates, the optional `--target-dir target` argument can be appended to each command (run from the repository root). Cargo then reuses compatible dependency artifacts, including the Evidence dependency of Transport. Read the resulting executables and libraries from `target/release`. The default separate target directories, lockfiles and offline/network boundaries remain unchanged.
+For repeated builds of all crates, the optional `--target-dir target` argument can be appended to each command (run from the repository root). Cargo can reuse compatible compiled dependencies shared by Evidence and Transport; differing features or lock resolution may still trigger recompilation. Read the resulting executables and libraries from `target/release`. The default separate target directories, lockfiles and offline/network boundaries remain unchanged.
 
 ### Native CLI
 

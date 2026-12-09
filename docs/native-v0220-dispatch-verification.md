@@ -33,15 +33,15 @@ The public checkout remains Rust-only. No dependencies, ABI versions or original
 
 ## Native release tests
 
-The same changed Rust sources were built with locked dependencies on Windows x64 (Rust 1.94.1) and macOS ARM64 (Rust 1.98.1). All four crate builds succeeded; property-test cases were set to 1024.
+The same changed Rust sources were built with locked dependencies on Windows x64 (Rust 1.94.1), macOS ARM64 (Rust 1.98.1) and Linux (local offline Docker with Rust 1.100.0). All four crate builds succeeded on each platform; property-test cases were set to 1024.
 
-| Suite | Windows x64 | macOS ARM64 |
-|---|---:|---:|
-| Ballistic | 19 | 19 |
-| Evidence | 84 | 84 |
-| Transport | 13 | 13 |
-| Process | 11 | 1 |
-| Total passed | 127 | 117 |
-| Failed | 0 | 0 |
+| Suite | Windows x64 | macOS ARM64 | Linux |
+|---|---:|---:|---:|
+| Ballistic | 19 | 19 | 19 |
+| Evidence | 84 | 84 | 84 |
+| Transport | 13 | 13 | 13 |
+| Process | 11 | 1 | 1 |
+| Total passed | 127 | 117 | 117 |
+| Failed | 0 | 0 | 0 |
 
-On macOS the Process test verifies the explicit unsupported-platform error, not a native Job lifecycle implementation.
+On macOS and Linux the Process test verifies the explicit unsupported-platform error, not a native Job lifecycle implementation. The Linux run used one shared Cargo target directory and successfully completed all four builds and suites offline. Its Evidence build reported 48 compile units and the subsequent Transport build 20; the latter still recompiled Evidence. These observations establish compatible dependency reuse, not a controlled clean-build speedup. Existing `AtomicU64::fetch_update` deprecation warnings on the newer Linux compiler remain to preserve the declared minimum compiler compatibility.

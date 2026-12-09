@@ -128,7 +128,7 @@ cargo build --release --locked --manifest-path native/transport/Cargo.toml
 cargo build --release --locked --manifest-path native/process/Cargo.toml
 ~~~
 
-전체 크레이트를 반복 빌드할 때는 저장소 루트에서 각 명령에 `--target-dir target`을 선택적으로 추가한다. Cargo가 Transport의 Evidence 의존성을 포함해 호환되는 빌드 산출물을 재사용하며 실행 파일과 라이브러리는 `target/release`에서 확인한다. 기본 개별 target 경로, lockfile 및 오프라인·네트워크 경계는 유지한다.
+전체 크레이트를 반복 빌드할 때는 저장소 루트에서 각 명령에 `--target-dir target`을 선택적으로 추가한다. Cargo가 Evidence와 Transport의 호환되는 공통 의존성 빌드 산출물을 재사용할 수 있다. 기능 플래그나 lockfile 해석이 다르면 재컴파일될 수 있으며 실행 파일과 라이브러리는 `target/release`에서 확인한다. 기본 개별 target 경로, lockfile 및 오프라인·네트워크 경계는 유지한다.
 
 ### 네이티브 CLI
 
