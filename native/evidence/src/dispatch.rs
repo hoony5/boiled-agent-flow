@@ -44,7 +44,7 @@ pub fn priority(tasks: &Value) -> Result<Value> {
         } else if n.checked_mul(words).is_some_and(|v| v <= 4_194_304) {
             dense(&children, &order, words)
         } else {
-            sparse(&children)
+            sparse(&children, &order)
         };
     let mut order: Vec<_> = (0..n).collect();
     order.sort_unstable_by(|&a, &b| {
@@ -87,32 +87,72 @@ fn dense(children: &[Vec<usize>], order: &[usize], words: usize) -> Vec<usize> {
     }
     counts
 }
-fn sparse(children: &[Vec<usize>]) -> Vec<usize> {
+fn sparse(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
+    let mut counts = vec![0usize; children.len()];
     let mut marks = vec![0usize; children.len()];
     let mut stack = Vec::new();
-    children
-        .iter()
-        .enumerate()
-        .map(|(i, ds)| {
-            let mark = i + 1;
-            stack.clear();
-            for &j in ds {
-                marks[j] = mark;
-                stack.push(j);
+    for &i in order.iter().rev() {
+        counts[i] = match children[i].as_slice() {
+            [] => 0,
+            [j] => 1 + counts[*j],
+            ds => {
+                let mark = i + 1;
+                stack.clear();
+                for &j in ds {
+                    marks[j] = mark;
+                    stack.push(j);
+                }
+                let mut count = 0;
+                while let Some(j) = stack.pop() {
+                    count += 1;
+                    for &child in &children[j] {
+                        if marks[child] != mark {
+                            marks[child] = mark;
+                            stack.push(child);
+                        }
+                    }
+                }
+                count
             }
-            let mut count = 0;
-            while let Some(j) = stack.pop() {
-                count += 1;
-                for &child in &children[j] {
-                    if marks[child] != mark {
-                        marks[child] = mark;
-                        stack.push(child);
+        };
+    }
+    counts
+}
+
+#[cfg(test)]
+mod sparse_properties {
+    use super::*;
+    use proptest::prelude::*;
+    proptest! {
+        #[test]
+        fn single_child_reuse_preserves_exact_reachability(
+            n in 1usize..25,
+            mask in prop::collection::vec(any::<bool>(), 625),
+            labels in prop::collection::vec(any::<u32>(),25)
+        ) {
+            let mut order: Vec<_> = (0..n).collect();
+            order.sort_by_key(|&i| (labels[i],i));
+            let mut children = vec![vec![];n];
+            let mut reach = vec![vec![false;n];n];
+            for a in 0..n {
+                for b in a+1..n {
+                    if mask[a*25+b] {
+                        children[order[a]].push(order[b]);
+                        reach[order[a]][order[b]]=true;
                     }
                 }
             }
-            count
-        })
-        .collect()
+            for k in 0..n {
+                for i in 0..n {
+                    for j in 0..n {
+                        reach[i][j] |= reach[i][k] && reach[k][j];
+                    }
+                }
+            }
+            let oracle: Vec<_> = reach.iter().map(|row|row.iter().filter(|&&x|x).count()).collect();
+            prop_assert_eq!(sparse(&children,&order),oracle);
+        }
+    }
 }
 pub fn occupancy(rows: &[Value], actors: &[String]) -> Result<Value> {
     let mut active = Vec::new();

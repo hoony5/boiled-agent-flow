@@ -74,7 +74,9 @@ fn rules(args: &Declarative, root: &Path) -> Result<Vec<Rule>> {
     )?;
     let raw = file(&args.rubric_file, 2_000_000)?;
     require(sha(&raw) == args.rubric_sha, "qa_rubric_source_hash_drift")?;
-    let data: Rubric = serde_json::from_slice(&raw).map_err(|_| "qa_rubric_contract_invalid")?;
+    let data: Rubric = crate::strict_json::parse_preserving(&raw, 2_000_000)
+        .and_then(decode)
+        .map_err(|_| "qa_rubric_contract_invalid")?;
     require(data.version == VERSION, "qa_rubric_version_invalid")?;
     let rs = data
         .cases

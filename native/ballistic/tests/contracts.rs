@@ -19,6 +19,56 @@ fn run(op: &str, extra: Value) -> Value {
     execute(request).unwrap()
 }
 #[test]
+fn legacy_window_rejects_inverted_negative_and_unobservable_invalid_bounds() {
+    for (duration, parents) in [
+        (
+            json!({"lower":-2,"upper":1}),
+            json!([{"earliest_finish":10,"latest_finish":10}]),
+        ),
+        (json!({"lower":10,"upper":5}), json!([])),
+        (
+            json!({"lower":0,"upper":0}),
+            json!([{"earliest_finish":10,"latest_finish":5}]),
+        ),
+        (
+            json!({"lower":0,"upper":-1}),
+            json!([{"earliest_finish":0,"latest_finish":null}]),
+        ),
+        (
+            json!({"lower":0,"upper":null}),
+            json!([{"earliest_finish":0,"latest_finish":null},{"earliest_finish":0,"latest_finish":-1}]),
+        ),
+        (
+            json!({"lower":(1u64<<53)+1,"upper":(1u64<<53) as f64}),
+            json!([]),
+        ),
+    ] {
+        assert_eq!(
+            execute(json!({"op":"window","duration":duration,"parents":parents})).unwrap_err(),
+            "invalid_duration_bounds"
+        );
+    }
+    // Mixed integer/float rounding must not turn valid inputs into an
+    // inverted output interval.
+    assert_eq!(
+        execute(json!({"op":"window","duration":{"lower":1,"upper":1.0},
+        "parents":[{"earliest_finish":1u64<<53,"latest_finish":1u64<<53}]}))
+        .unwrap_err(),
+        "duration_overflow"
+    );
+    assert_eq!(
+        respond(br#"{"op":"order","dependencies":{"a":[],"a":[]}}"#)["ok"],
+        false
+    );
+    assert_eq!(
+        run(
+            "window",
+            json!({"duration":{"lower":0.5,"upper":1.25},"parents":[{"earliest_finish":1.25,"latest_finish":2.0}]})
+        ),
+        json!({"earliest_start":1.25,"latest_start":2.0,"earliest_finish":1.75,"latest_finish":3.25})
+    );
+}
+#[test]
 fn capacity_and_fixed_edges() {
     let r = run(
         "compare",

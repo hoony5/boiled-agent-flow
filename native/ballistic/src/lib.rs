@@ -103,16 +103,21 @@ fn numeric_add(a: &Value, b: &Value) -> Result<Value> {
     require(n.is_finite() && n >= 0.0, "duration_overflow")?;
     Ok(json!(n))
 }
-fn numeric_max<'a>(values: impl IntoIterator<Item = &'a Value>) -> Result<Value> {
-    let mut max: Option<Value> = None;
+fn numeric_max<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {
+    let mut max: Option<&Value> = None;
     for v in values {
-        let n = v.as_f64().ok_or("invalid_duration_bounds")?;
-        require(n.is_finite() && n >= 0.0, "invalid_duration_bounds")?;
-        if max.as_ref().is_none_or(|m| numeric_greater(v, m)) {
-            max = Some(v.clone());
+        if max.is_none_or(|m| numeric_greater(v, m)) {
+            max = Some(v);
         }
     }
-    Ok(max.unwrap_or(json!(0)))
+    max.cloned().unwrap_or(json!(0))
+}
+fn validate_interval(lower: &Value, upper: &Value) -> Result<()> {
+    let valid = |v: &Value| v.as_f64().is_some_and(|n| n.is_finite() && n >= 0.0);
+    require(
+        valid(lower) && (upper.is_null() || (valid(upper) && !numeric_greater(lower, upper))),
+        "invalid_duration_bounds",
+    )
 }
 
 // Both operands have already been checked as finite, nonnegative numbers.
@@ -141,20 +146,27 @@ fn integer_float_cmp(n: u64, f: f64) -> std::cmp::Ordering {
     })
 }
 fn legacy_window(duration: Value, parents: Vec<Value>) -> Result<Value> {
-    let lo = numeric_max(parents.iter().map(|p| &p["earliest_finish"]))?;
+    validate_interval(&duration["lower"], &duration["upper"])?;
+    for p in &parents {
+        validate_interval(&p["earliest_finish"], &p["latest_finish"])?;
+    }
+    let lo = numeric_max(parents.iter().map(|p| &p["earliest_finish"]));
     let hi = if parents.iter().any(|p| p["latest_finish"].is_null()) {
         Value::Null
     } else {
-        numeric_max(parents.iter().map(|p| &p["latest_finish"]))?
+        numeric_max(parents.iter().map(|p| &p["latest_finish"]))
     };
     let end = if hi.is_null() || duration["upper"].is_null() {
         Value::Null
     } else {
         numeric_add(&hi, &duration["upper"])?
     };
-    Ok(
-        json!({"earliest_start":lo,"latest_start":hi,"earliest_finish":numeric_add(&lo,&duration["lower"])?,"latest_finish":end}),
-    )
+    let finish = numeric_add(&lo, &duration["lower"])?;
+    require(
+        end.is_null() || !numeric_greater(&finish, &end),
+        "duration_overflow",
+    )?;
+    Ok(json!({"earliest_start":lo,"latest_start":hi,"earliest_finish":finish,"latest_finish":end}))
 }
 pub fn execute(request: Value) -> Result<Value> {
     match decode::<Request>(request)? {
@@ -262,7 +274,8 @@ const MAX_INPUT: usize = 64 * 1024 * 1024;
 pub fn respond(input: &[u8]) -> Value {
     let result = std::panic::catch_unwind(|| {
         require(input.len() <= MAX_INPUT, "request_too_large")?;
-        let value = serde_json::from_slice(input).map_err(|e| format!("invalid_json: {e}"))?;
+        let value =
+            boiled_json_input::parse(input, MAX_INPUT).map_err(|e| format!("invalid_json: {e}"))?;
         execute(value)
     });
     match result {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reject duplicate decoded JSON keys at the native request, journal record, fencing, owned-file/lock, and pinned QA/paired evidence boundaries. Reuse one internal JSON parser across the independently built cores without adding external dependencies or changing their ABI versions.
+- Reject negative/inverted legacy Ballistic intervals, including invalid known bounds hidden by an unknown upper bound and rounding-induced inverted output.
+- Reuse exact descendant counts for single-child vertices of large sparse DAGs, retaining distinct-vertex traversal at branch points.
+
 - Reuse an integer-indexed dependency graph and its validation postorder for dispatch; bypass reachability storage for a total topological order and skip already-covered transitive unions in general DAGs.
 - Normalize ranked RAG fields once while preserving legacy multiword alias matches, weights, Unicode handling and deterministic order.
 - Add arbitrary-topology and validation-precedence regressions, multilingual ranking properties and a native dispatch comparison mode.

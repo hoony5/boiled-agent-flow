@@ -5,6 +5,7 @@ The Ballistic and Evidence cores are local, offline libraries. They do not launc
 - Use only caller-approved evidence and source roots. Do not place secrets, credentials, private run logs or a production data dump in examples or an index committed to Git.
 - The path/receipt helpers and QA readers are intended for cooperative local workspaces. They are not a hardened sandbox against a concurrent adversarial writer. Isolate untrusted workers at the OS/container boundary.
 - SHA-256 receipts detect changes relative to a trusted pinned digest. They are not signatures, proof of authorship, or proof of execution.
+- Native JSON request decoding and the pinned journal, fencing, rubric and paired-suite boundaries reject duplicate decoded object keys before interpreting the document. The existing numeric representation and canonical codec contracts remain distinct. Diagnostic best-effort log parsing is not an authorization or acceptance path.
 - Keep frozen inputs, rubric and expected acceptance IDs outside the worker's writable workspace. An operator report is not independently authenticated. Do not classify an incomplete or skipped test as a pass.
 - A fencing nonce identifies an assignment, not an authenticated actor. The host must atomically publish and check the current claim. No distributed lease or process-liveness guarantees are provided here.
 - Derived SQLite FTS data contains searchable document text. Treat the index as sensitive as the source and apply the host's retention and deletion rules.

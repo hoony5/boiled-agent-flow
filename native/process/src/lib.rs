@@ -29,8 +29,9 @@ pub unsafe extern "C" fn process_request(ptr: *const u8, len: usize) -> *mut c_c
         if ptr.is_null() || len > 1_048_576 {
             return Err("invalid_process_request");
         }
-        let v = serde_json::from_slice(unsafe { std::slice::from_raw_parts(ptr, len) })
-            .map_err(|_| "invalid_process_request")?;
+        let v =
+            boiled_json_input::parse(unsafe { std::slice::from_raw_parts(ptr, len) }, 1_048_576)
+                .map_err(|_| "invalid_process_request")?;
         execute(v)
     });
     let reply = match result {

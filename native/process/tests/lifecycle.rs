@@ -1,6 +1,18 @@
 use boiled_process::execute;
 use serde_json::json;
 
+#[test]
+fn process_abi_rejects_ambiguous_operation_before_platform_dispatch() {
+    use std::ffi::CStr;
+    let raw = br#"{"op":"invalid","op":"current_identity"}"#;
+    let ptr = unsafe { boiled_process::process_request(raw.as_ptr(), raw.len()) };
+    assert!(!ptr.is_null());
+    let value: serde_json::Value =
+        serde_json::from_slice(unsafe { CStr::from_ptr(ptr).to_bytes() }).unwrap();
+    unsafe { boiled_process::process_free(ptr) };
+    assert_eq!(value, json!({"ok":false,"error":"invalid_process_request"}));
+}
+
 #[cfg(not(windows))]
 #[test]
 fn unsupported_platform_is_rejected_natively() {

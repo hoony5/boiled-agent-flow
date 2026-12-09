@@ -2,6 +2,101 @@ use boiled_evidence_core::{common::sha, execute, journal, strict_json};
 use serde_json::{json, Value};
 
 #[test]
+fn ambiguous_requests_and_pinned_events_are_rejected_at_every_entry() {
+    use boiled_evidence_core::{fencing, respond};
+    assert_eq!(
+        respond(br#"{"op":"invalid_test_op","\u006fp":"dimensions"}"#)["ok"],
+        false
+    );
+    let start = "0".repeat(64);
+    let canonical = format!(
+        r#"{{"seq":99,"seq":1,"prev_digest":"{start}","snapshot":{{"tasks":{{}},"component_overrides":{{}}}}}}"#
+    );
+    let pin = sha(canonical.as_bytes());
+    let record = json!({"canonical":canonical,"digest":pin});
+    assert_eq!(
+        execute(json!({"op":"journal_verify","record":record,"count":1,"previous":start}))
+            .unwrap_err(),
+        "invalid_event_record"
+    );
+    assert_eq!(
+        execute(json!({"op":"journal_fold","seq":0,"previous":start,"has_state":false,"records":[record]}))
+            .unwrap_err(),
+        "invalid_event_record"
+    );
+    let raw_batch = format!(
+        r#"{{"seq":0,"previous":"{start}","has_state":false,"records":[{{"canonical":{canonical},"digest":"{pin}"}}]}}"#
+    );
+    assert_eq!(
+        journal::fold_raw(raw_batch.as_bytes()).unwrap_err(),
+        "invalid_event_record"
+    );
+    let duplicate = r#"{"task":"b","task":"a"}"#;
+    let body = json!({"task":"a"});
+    assert_eq!(
+        fencing::seal(&body, duplicate).unwrap_err(),
+        "relay_fence_ticket_integrity_invalid"
+    );
+    let ticket = json!({"task":"a","ticket":sha(duplicate.as_bytes())});
+    assert!(!fencing::is_current(
+        &json!({"relay_assignment":ticket}),
+        &ticket,
+        duplicate
+    ));
+    let d = tempfile::tempdir().unwrap();
+    let row = format!("{{\"seq\":99,\"seq\":1,\"digest\":\"{pin}\"}}\n");
+    assert_eq!(
+        boiled_evidence_core::journal_io::append(d.path(), row.as_bytes()).unwrap_err(),
+        "invalid_event_record"
+    );
+    assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn preserving_parser_keeps_numbers_and_the_request_byte_contract() {
+    let raw = br#"{"exact":9007199254740993123456789,"decimal":0.00000000000000000000000000000000000001,"exponent":1e-07,"signed":-0.0,"nested":{"$serde_json::private::Number":"not a number"}}"#;
+    let value = strict_json::parse_preserving(raw, raw.len()).unwrap();
+    assert_eq!(value["exact"].to_string(), "9007199254740993123456789");
+    assert_eq!(
+        value["decimal"].to_string(),
+        "0.00000000000000000000000000000000000001"
+    );
+    assert!(value["nested"].is_object());
+    assert_eq!(
+        strict_json::parse_preserving(raw, raw.len() - 1).unwrap_err(),
+        "json_byte_limit"
+    );
+    // Large base64-bearing requests must not inherit the canonical 10MB cap.
+    let mut large = b"{\"op\":\"dimensions\",\"padding\":\"".to_vec();
+    large.resize(10_000_100, b'x');
+    large.extend_from_slice(b"\"}");
+    assert_eq!(boiled_evidence_core::respond(&large)["ok"], true);
+}
+
+#[test]
+fn duplicate_case_cannot_override_pinned_qa_or_paired_manifest() {
+    let d = tempfile::tempdir().unwrap();
+    let worker = d.path().join("worker");
+    std::fs::create_dir(&worker).unwrap();
+    std::fs::write(worker.join("result.txt"), b"verified").unwrap();
+    let rubric = d.path().join("rubric.json");
+    let raw = br#"{"version":"benchmark-declarative-qa.v1","cases":{"case":[{"id":"ac","path":"result.txt","operator":"contains","expected":"absent"}],"case":[{"id":"ac","path":"result.txt","operator":"exact_text","expected":"verified"}]}}"#;
+    std::fs::write(&rubric, raw).unwrap();
+    assert_eq!(
+        execute(json!({"op":"qa_declarative","workspace":worker,"rubric_file":rubric,"rubric_sha":sha(raw),"case_id":"case","required":["ac"]})).unwrap_err(),
+        "qa_rubric_contract_invalid"
+    );
+    let suite = d.path().join("suite.json");
+    let raw = br#"{"version":"agent-flow-local-paired-scorecard.v1","cases":{"case":["a"],"case":["b"]},"repetitions":1,"trials":[]}"#;
+    std::fs::write(&suite, raw).unwrap();
+    assert_eq!(
+        execute(json!({"op":"paired_compare","suite_file":suite,"suite_sha256":sha(raw)}))
+            .unwrap_err(),
+        "paired_suite_json_invalid"
+    );
+}
+
+#[test]
 fn strict_json_rejects_duplicate_keys_nonfinite_and_malformed_documents() {
     for raw in [
         br#"{"a":1,"\u0061":2}"#.as_slice(),

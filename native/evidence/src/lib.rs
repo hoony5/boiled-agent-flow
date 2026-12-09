@@ -391,7 +391,8 @@ pub fn execute(mut request: Value) -> Result<Value> {
 pub fn respond(input: &[u8]) -> Value {
     let result = std::panic::catch_unwind(|| {
         require(input.len() <= MAX_INPUT, "request_too_large")?;
-        let value = serde_json::from_slice(input).map_err(|e| format!("invalid_json: {e}"))?;
+        let value = strict_json::parse_preserving(input, MAX_INPUT)
+            .map_err(|e| format!("invalid_json: {e}"))?;
         execute(value)
     });
     match result {
@@ -411,8 +412,11 @@ fn raw_bytes(v: &Value) -> Result<Vec<u8>> {
 pub unsafe extern "C" fn evidence_lock_request(input: *const u8, len: usize) -> *mut c_char {
     let result = std::panic::catch_unwind(|| {
         require(!input.is_null() && len <= MAX_INPUT, "invalid_input_buffer")?;
-        let v: Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
-            .map_err(|_| "invalid_lock_request")?;
+        let v = strict_json::parse_preserving(
+            unsafe { std::slice::from_raw_parts(input, len) },
+            MAX_INPUT,
+        )
+        .map_err(|_| "invalid_lock_request")?;
         writer_lock::request(v)
     });
     let reply = match result {
@@ -467,8 +471,11 @@ pub unsafe extern "C" fn evidence_owned_read(
     }
     let result = std::panic::catch_unwind(|| {
         require(!input.is_null() && len <= MAX_INPUT, "invalid_input_buffer")?;
-        let v: Value = serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
-            .map_err(|_| "invalid_read_request")?;
+        let v = strict_json::parse_preserving(
+            unsafe { std::slice::from_raw_parts(input, len) },
+            MAX_INPUT,
+        )
+        .map_err(|_| "invalid_read_request")?;
         owned_read_request(&v)
     });
     let bytes = match result {

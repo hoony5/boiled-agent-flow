@@ -14,7 +14,16 @@ fn graph(n: usize, shape: &str) -> Value {
     json!((0..n)
         .map(|i| {
             let mut deps = Vec::new();
-            if shape == "diamond" && i > 0 {
+            if shape == "diamond_tail" && i > 0 {
+                match i {
+                    1 | 2 => deps.push("t00000".into()),
+                    3 => {
+                        deps.push("t00001".into());
+                        deps.push("t00002".into());
+                    }
+                    _ => deps.push(format!("t{:05}", i - 1)),
+                }
+            } else if shape == "diamond" && i > 0 {
                 match i % 3 {
                     0 => {
                         deps.push(format!("t{:05}", i - 2));
@@ -162,6 +171,36 @@ fn followup(exes: &[&Path]) -> Value {
 }
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--poteto" {
+        let before = Path::new(&args[1]);
+        let after = Path::new(&args[2]);
+        let mut results = serde_json::Map::new();
+        for (name, n, shape) in [
+            ("sparse_diamond_tail_18000", 18000, "diamond_tail"),
+            ("sparse_diamonds_18000", 18000, "diamond"),
+            ("dense_diamond_3000", 3000, "diamond"),
+            ("chain_12000", 12000, "chain"),
+        ] {
+            results.insert(
+                name.into(),
+                compare(
+                    before,
+                    after,
+                    &json!({"op":"dispatch_priority","tasks":graph(n,shape)}),
+                    7,
+                ),
+            );
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(
+                &json!({"kind":"poteto_sparse_cli_comparison","cases":results,
+            "warmups_per_arm":2,"samples_per_arm":7,"model_calls":0,"peak_memory_measured":false})
+            )
+            .unwrap()
+        );
+        return;
+    }
     if args.len() == 3 && args[0] == "--dispatch" {
         let before = Path::new(&args[1]);
         let after = Path::new(&args[2]);

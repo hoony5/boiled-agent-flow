@@ -42,3 +42,5 @@ Private host integration preserves the existing prelaunch arm receipt before res
 ## Rust integration (v0.22.0)
 
 Use boiled_process::execute for native JSON operations or ABI v2. The public regression fixtures launch the Rust test executable itself. Earlier gated entry and Popen descriptions are historical private-host integration, not current public dependencies.
+
+The byte-oriented process ABI rejects ambiguous duplicate JSON fields before any platform operation. The shared internal parser adds no new third-party dependency; the process input remains limited to 1 MiB.

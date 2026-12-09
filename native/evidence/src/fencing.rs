@@ -23,6 +23,10 @@ fn body(ticket: &Value) -> Option<Value> {
     body.remove("ticket");
     Some(Value::Object(body))
 }
+fn canonical_matches(body: &Value, canonical: &str) -> bool {
+    crate::strict_json::parse_preserving(canonical.as_bytes(), crate::MAX_INPUT)
+        .is_ok_and(|v| v == *body)
+}
 fn digest_valid(ticket: &Value, canonical: &str) -> bool {
     let Some(body) = body(ticket) else {
         return false;
@@ -30,8 +34,7 @@ fn digest_valid(ticket: &Value, canonical: &str) -> bool {
     let Some(pin) = ticket["ticket"].as_str() else {
         return false;
     };
-    serde_json::from_str::<Value>(canonical).is_ok_and(|v| v == body)
-        && sha(canonical.as_bytes()) == pin
+    canonical_matches(&body, canonical) && sha(canonical.as_bytes()) == pin
 }
 pub fn new_body(
     queue: &Value,
@@ -65,7 +68,7 @@ pub fn seal(body: &Value, canonical: &str) -> Result<Value> {
         "relay_fence_identity_invalid",
     )?;
     require(
-        serde_json::from_str::<Value>(canonical).is_ok_and(|v| v == *body),
+        canonical_matches(body, canonical),
         "relay_fence_ticket_integrity_invalid",
     )?;
     let mut out = body.clone();

@@ -1,0 +1,10 @@
+[package]
+name = "boiled-json-input"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "Bounded unambiguous JSON input for native cores"
+
+[dependencies]
+serde_json = "=1.0.154"

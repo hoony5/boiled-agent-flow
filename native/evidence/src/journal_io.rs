@@ -111,7 +111,8 @@ pub fn append(run: &Path, raw: &[u8]) -> Result<()> {
         raw.last() == Some(&b'\n') && !raw[..raw.len() - 1].contains(&b'\n'),
         "invalid_event_record",
     )?;
-    let row: serde_json::Value = serde_json::from_slice(raw).map_err(|_| "invalid_event_record")?;
+    let row = crate::strict_json::parse_preserving(raw, EVENT_LIMIT as usize)
+        .map_err(|_| "invalid_event_record")?;
     require(
         row.is_object()
             && row["seq"].as_u64().is_some_and(|n| n > 0)

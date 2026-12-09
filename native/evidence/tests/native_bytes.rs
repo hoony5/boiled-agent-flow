@@ -6,12 +6,27 @@ use std::fs;
 
 fn abi_read(req: Value) -> Vec<u8> {
     let data = req.to_string();
+    abi_read_raw(data.as_bytes())
+}
+fn abi_read_raw(data: &[u8]) -> Vec<u8> {
     let mut len = 0usize;
     let ptr = unsafe { evidence_owned_read(data.as_ptr(), data.len(), &mut len) };
     assert!(!ptr.is_null());
     let bytes = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
     unsafe { evidence_buffer_free(ptr, len) };
     bytes
+}
+#[test]
+fn direct_abi_rejects_duplicate_request_fields() {
+    use std::ffi::CStr;
+    let bytes = abi_read_raw(br#"{"path":"invalid","path":"other","maximum":1}"#);
+    assert_eq!(bytes, b"\x01invalid_read_request");
+    let raw = br#"{"op":"invalid","op":"invalid"}"#;
+    let ptr = unsafe { boiled_evidence_core::evidence_lock_request(raw.as_ptr(), raw.len()) };
+    assert!(!ptr.is_null());
+    let value: Value = serde_json::from_slice(unsafe { CStr::from_ptr(ptr).to_bytes() }).unwrap();
+    unsafe { boiled_evidence_core::evidence_free(ptr) };
+    assert_eq!(value, json!({"ok":false,"error":"invalid_lock_request"}));
 }
 #[test]
 fn binary_snapshot_abi_has_exact_status_digest_and_payload() {

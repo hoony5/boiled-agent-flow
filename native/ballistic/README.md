@@ -29,6 +29,8 @@ For this conditional example, one lane yields 6000–10000 ms and up to two lane
 
 Requests are limited to 64 MiB. Invalid inputs, overflow, graph cycles and unsupported operations fail closed. The result is an envelope with ok and result or error. No execution or acceptance authority is granted.
 
+The shared internal JSON parser rejects duplicate decoded object keys before typed request decoding. Legacy numeric `window` requests preserve valid integer and floating-point inputs, but every duration and parent-finish interval must have a finite nonnegative lower bound and a null or finite upper bound not below it. A known invalid bound is rejected even if another bound is unknown. Mixed numeric rounding must not produce an inverted result interval.
+
 Lane selection preserves the exact earliest-start and lowest-lane-index tie-break. For 64 or more effective lanes, a minimum segment tree finds and updates an eligible lane in O(log W) time rather than scanning W lanes per task; smaller schedules retain the direct scan. This is an algorithmic bound for lane selection only, not an end-to-end scheduling speedup guarantee.
 
 The C ABI exposes ballistic_abi_version, ballistic_run and ballistic_free; see Rust safety documentation. Rust consumers link boiled-ballistic directly. Verify any loaded native binary. The former interpreter adapter is not distributed in v0.22.0.

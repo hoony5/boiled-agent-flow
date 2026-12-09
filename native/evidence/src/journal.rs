@@ -25,7 +25,8 @@ fn event(canonical: &str, digest: &str, seq: u64, previous: &str) -> Result<Valu
         canonical.len() <= MAX_RECORD && digest_ok(digest) && sha(canonical.as_bytes()) == digest,
         "corrupt_event_chain",
     )?;
-    let e: Value = serde_json::from_str(canonical).map_err(|_| "invalid_event_record")?;
+    let e = strict_json::parse_preserving(canonical.as_bytes(), MAX_RECORD)
+        .map_err(|_| "invalid_event_record")?;
     check_event(&e, seq, previous)?;
     Ok(e)
 }

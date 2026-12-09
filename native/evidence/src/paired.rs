@@ -38,11 +38,8 @@ fn ordered_keys<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<Stri
             mut map: A,
         ) -> std::result::Result<Self::Value, A::Error> {
             let mut out = Vec::new();
-            let mut seen = BTreeSet::new();
             while let Some((k, _)) = map.next_entry::<String, serde::de::IgnoredAny>()? {
-                if seen.insert(k.clone()) {
-                    out.push(k);
-                }
+                out.push(k);
             }
             Ok(out)
         }
@@ -400,7 +397,8 @@ fn trials(root: &Path, data: &Value, s: &Suite) -> Result<Trials> {
 pub fn compare(file: &Path, pinned: &str) -> Result<Value> {
     let raw = qa::file(file, 2_000_000)?;
     require(sha(&raw) == pinned, "paired_suite_sha_changed")?;
-    let data: Value = serde_json::from_slice(&raw).map_err(|_| "paired_suite_json_invalid")?;
+    let data = crate::strict_json::parse_preserving(&raw, 2_000_000)
+        .map_err(|_| "paired_suite_json_invalid")?;
     let order: CaseOrder = serde_json::from_slice(&raw).map_err(|_| "paired_cases_invalid")?;
     let root = file
         .parent()

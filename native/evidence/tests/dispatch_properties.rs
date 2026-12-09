@@ -133,3 +133,15 @@ fn sparse_fallback_counts_shared_descendants_once() {
     assert_eq!(result[2], "t00001");
     assert_eq!(result[3], "t00002");
 }
+
+#[test]
+fn long_sparse_tail_reuses_descendants_after_a_diamond() {
+    let n = 18_000;
+    let mut edges = vec![(0, 1), (0, 2), (1, 3), (2, 3)];
+    edges.extend((3..n - 1).map(|i| (i, i + 1)));
+    let expected: Vec<_> = (0..n).map(|i| format!("t{i:05}")).collect();
+    assert_eq!(
+        dispatch::priority(&graph(n, &edges)).unwrap(),
+        json!(expected)
+    );
+}

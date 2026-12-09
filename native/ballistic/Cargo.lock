@@ -27,11 +27,19 @@ dependencies = [
 name = "boiled-ballistic"
 version = "0.5.0"
 dependencies = [
+ "boiled-json-input",
  "proptest",
  "ring",
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "boiled-json-input"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

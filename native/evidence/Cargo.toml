@@ -15,6 +15,7 @@ name = "boiled-evidence"
 path = "src/main.rs"
 
 [dependencies]
+boiled-json-input = { path = "../json-input" }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "arbitrary_precision", "raw_value"] }
 sha2 = "=0.10.9"

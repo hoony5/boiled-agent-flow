@@ -11,6 +11,7 @@ name = "boiled_process"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+boiled-json-input = { path = "../json-input" }
 serde_json = "=1.0.154"
 
 [dev-dependencies]

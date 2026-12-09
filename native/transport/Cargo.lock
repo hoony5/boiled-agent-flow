@@ -43,6 +43,7 @@ name = "boiled-evidence"
 version = "0.18.0"
 dependencies = [
  "base64 0.22.1",
+ "boiled-json-input",
  "regex",
  "rusqlite",
  "serde",
@@ -51,6 +52,13 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
  "xml-rs",
+]
+
+[[package]]
+name = "boiled-json-input"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
