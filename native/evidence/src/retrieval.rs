@@ -217,12 +217,32 @@ fn unpack(row: &Row<'_>) -> Result<Value> {
     };
     let rank: f64 = sql(row.get(17))?;
     require(rank.is_finite(), "invalid_index_rank")?;
-    Ok(
-        json!({"chunk_id":text(0)?,"source_id":number(1)?,"heading_path":parse(2)?,"start_line":number(3)?,
-        "end_line":number(4)?,"start_char":number(5)?,"end_char":number(6)?,"start_byte":number(7)?,"end_byte":number(8)?,
-        "content_sha256":text(9)?,"content":text(10)?,"facets":parse(11)?,"skill_name":text(12)?,
-        "source_path":text(13)?,"source_sha256":text(14)?,"kind":text(15)?,"description":text(16)?,"fts_rank":rank}),
-    )
+    // Move the strings and parsed values directly into the returned object.
+    Ok(Value::Object(
+        [
+            ("chunk_id", Value::from(text(0)?)),
+            ("source_id", Value::from(number(1)?)),
+            ("heading_path", parse(2)?),
+            ("start_line", Value::from(number(3)?)),
+            ("end_line", Value::from(number(4)?)),
+            ("start_char", Value::from(number(5)?)),
+            ("end_char", Value::from(number(6)?)),
+            ("start_byte", Value::from(number(7)?)),
+            ("end_byte", Value::from(number(8)?)),
+            ("content_sha256", Value::from(text(9)?)),
+            ("content", Value::from(text(10)?)),
+            ("facets", parse(11)?),
+            ("skill_name", Value::from(text(12)?)),
+            ("source_path", Value::from(text(13)?)),
+            ("source_sha256", Value::from(text(14)?)),
+            ("kind", Value::from(text(15)?)),
+            ("description", Value::from(text(16)?)),
+            ("fts_rank", Value::from(rank)),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect(),
+    ))
 }
 fn unique(xs: &[String]) -> Vec<&str> {
     let mut seen = BTreeSet::new();
@@ -314,16 +334,103 @@ fn guard_needed(hit: &Value) -> bool {
         && facets["constraint"].is_null()
         && facets["precondition"].is_null()
 }
+// Only search() owns a stable read snapshot. Do not cache guard decisions
+// for the caller-owned assemble() API, which may run in autocommit mode.
+struct GuardIndex {
+    counts: BTreeMap<i64, i64>,
+    single: BTreeMap<i64, Value>,
+}
+impl GuardIndex {
+    fn load(conn: &Connection, rows: &[Value], order: &[usize]) -> Result<Self> {
+        let sources: BTreeSet<i64> = order
+            .iter()
+            .map(|&i| &rows[i])
+            .filter(|hit| guard_needed(hit))
+            .filter_map(|hit| hit["source_id"].as_i64())
+            .collect();
+        let mut counts = BTreeMap::new();
+        if !sources.is_empty() {
+            let q = format!("SELECT c.source_id,count(*) FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.source_id IN ({}) AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ('constraint','precondition')) GROUP BY c.source_id", placeholders(sources.len()));
+            let mut stmt = sql(conn.prepare_cached(&q))?;
+            let mut found = sql(stmt.query(params_from_iter(sources)))?;
+            while let Some(row) = sql(found.next())? {
+                counts.insert(sql(row.get(0))?, sql(row.get(1))?);
+            }
+        }
+        Ok(Self {
+            counts,
+            single: BTreeMap::new(),
+        })
+    }
+
+    fn nearest<'a>(
+        &'a mut self,
+        conn: &Connection,
+        hit: &Value,
+    ) -> Result<Option<std::borrow::Cow<'a, Value>>> {
+        use std::{borrow::Cow, collections::btree_map::Entry};
+        let Some(source) = hit["source_id"].as_i64() else {
+            return nearest_guard(conn, hit).map(|v| v.map(Cow::Owned));
+        };
+        match self.counts.get(&source).copied().unwrap_or(0) {
+            0 => Ok(None),
+            1 => match self.single.entry(source) {
+                Entry::Vacant(entry) => {
+                    // SQL still decides and decodes the first selected row.
+                    // None may mean the sole guard is the hit itself.
+                    Ok(nearest_guard(conn, hit)?.map(|v| Cow::Borrowed(&*entry.insert(v))))
+                }
+                Entry::Occupied(entry) => {
+                    let parent = entry.into_mut();
+                    if fields(parent, "chunk_id")? == fields(hit, "chunk_id")? {
+                        return Ok(None);
+                    }
+                    // SQL abs(i64::MIN) raises an error. Preserve the
+                    // legacy query on extreme or unexpected line values.
+                    let ordinary = parent["start_line"]
+                        .as_i64()
+                        .zip(hit["start_line"].as_i64())
+                        .and_then(|(p, h)| p.checked_sub(h))
+                        .is_some_and(|d| d != i64::MIN);
+                    if ordinary {
+                        Ok(Some(Cow::Borrowed(parent)))
+                    } else {
+                        nearest_guard(conn, hit).map(|v| v.map(Cow::Owned))
+                    }
+                }
+            },
+            // Keep the exact original distance/tie selection for multiple
+            // guards. Do not pre-decode any unselected row.
+            _ => nearest_guard(conn, hit).map(|v| v.map(Cow::Owned)),
+        }
+    }
+}
+
+fn chunk_sha_matches(content: &[u8], pin: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let expected = pin.as_bytes();
+    if expected.len() != 64 {
+        return false;
+    }
+    Sha256::digest(content)
+        .iter()
+        .zip(expected.chunks_exact(2))
+        .all(|(&b, pair)| pair[0] == HEX[(b >> 4) as usize] && pair[1] == HEX[(b & 15) as usize])
+}
+
 type Cache = BTreeMap<(PathBuf, String), Vec<u8>>;
 fn verify_hit(hit: &Value, roots: &Roots, cache: &mut Cache) -> Result<()> {
     let path = PathBuf::from(fields(hit, "source_path")?);
-    let digest = fields(hit, "source_sha256")?.to_owned();
-    let key = (path.clone(), digest.clone());
-    if !cache.contains_key(&key) {
-        let raw = source_verified_guarded(&path, &digest, roots)?;
-        cache.insert(key.clone(), raw);
-    }
-    let raw = &cache[&key];
+    let digest = fields(hit, "source_sha256")?;
+    let raw = match cache.entry((path, digest.to_owned())) {
+        std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            let (path, pin) = entry.key();
+            let raw = source_verified_guarded(path, pin, roots)?;
+            entry.insert(raw)
+        }
+    };
     let start = hit["start_byte"]
         .as_u64()
         .and_then(|v| usize::try_from(v).ok())
@@ -336,8 +443,16 @@ fn verify_hit(hit: &Value, roots: &Roots, cache: &mut Cache) -> Result<()> {
         .get(start..end)
         .ok_or("skill_rag_chunk_source_mismatch")?;
     require(
-        content == fields(hit, "content")?.as_bytes()
-            && sha(content) == fields(hit, "content_sha256")?,
+        content == fields(hit, "content")?.as_bytes() && {
+            let pin = fields(hit, "content_sha256")?;
+            if start == 0 && end == raw.len() {
+                // The complete source bytes have already been checked
+                // against digest, including on a request-cache hit.
+                pin == digest
+            } else {
+                chunk_sha_matches(content, pin)
+            }
+        },
         "skill_rag_chunk_source_mismatch",
     )
 }
@@ -351,16 +466,24 @@ pub struct Context {
     pub used: usize,
     pub skipped: usize,
 }
-fn cost(chosen: &[Value]) -> Result<usize> {
-    chosen
-        .iter()
-        .try_fold(0, |a, h| Ok(a + fields(h, "content")?.len() + 250))
+fn cost<'a>(mut chosen: impl Iterator<Item = &'a Value>) -> Result<usize> {
+    chosen.try_fold(0, |a, h| Ok(a + fields(h, "content")?.len() + 250))
 }
 pub fn assemble(
+    conn: &Connection,
+    ranked: Vec<Value>,
+    budget: usize,
+    roots: &[PathBuf],
+) -> Result<Context> {
+    assemble_inner(conn, ranked, budget, roots, false)
+}
+
+fn assemble_inner(
     conn: &Connection,
     mut ranked: Vec<Value>,
     budget: usize,
     roots: &[PathBuf],
+    snapshot: bool,
 ) -> Result<Context> {
     require(
         (1..=36_000).contains(&budget),
@@ -370,32 +493,52 @@ pub fn assemble(
     let mut seen = BTreeSet::new();
     let mut cache = Cache::new();
     let roots = Roots::new(roots)?;
-    for i in diversity(&ranked, "retrieval_score", "skill_name")? {
+    let order = diversity(&ranked, "retrieval_score", "skill_name")?;
+    // If the optimization query fails (e.g. a malformed index), retain the
+    // original per-hit query and its failure/validation behavior.
+    let mut guards = if snapshot {
+        GuardIndex::load(conn, &ranked, &order).ok()
+    } else {
+        None
+    };
+    for i in order {
         let hit = std::mem::take(&mut ranked[i]);
         let id = fields(&hit, "chunk_id")?;
         if seen.contains(id) {
             continue;
         }
-        let mut chosen = Vec::new();
-        if guard_needed(&hit) {
-            if let Some(parent) = nearest_guard(conn, &hit)? {
-                if !seen.contains(fields(&parent, "chunk_id")?) {
-                    chosen.push(parent);
-                }
+        let guard = if guard_needed(&hit) {
+            let parent = match &mut guards {
+                Some(guards) => guards.nearest(conn, &hit)?,
+                None => nearest_guard(conn, &hit)?.map(std::borrow::Cow::Owned),
+            };
+            match parent {
+                Some(parent) if !seen.contains(fields(&parent, "chunk_id")?) => Some(parent),
+                _ => None,
             }
-        }
-        chosen.push(hit);
-        let cost = cost(&chosen)?;
+        } else {
+            None
+        };
+        let chosen = guard
+            .iter()
+            .map(|v| v.as_ref())
+            .chain(std::iter::once(&hit));
+        let cost = cost(chosen.clone())?;
         if cost > budget - context.used {
             context.skipped += 1;
             continue;
         }
-        for row in &chosen {
+        for row in chosen {
             verify_hit(row, &roots, &mut cache)?;
             seen.insert(fields(row, "chunk_id")?.to_owned());
         }
         context.used += cost;
-        context.hits.extend(chosen);
+        context.hits.extend(
+            guard
+                .map(|v| v.into_owned())
+                .into_iter()
+                .chain(std::iter::once(hit)),
+        );
     }
     Ok(context)
 }
@@ -445,14 +588,16 @@ pub fn search(args: Search) -> Result<Value> {
             .then(a["chunk_id"].as_str().cmp(&b["chunk_id"].as_str()))
     });
     let count = rows.len();
-    let state = assemble(&tx, rows, args.budget_bytes, &args.roots)?;
+    let state = assemble_inner(&tx, rows, args.budget_bytes, &args.roots, true)?;
     sql(tx.commit())?;
     Ok(result(&args, state, count))
 }
 fn result(args: &Search, state: Context, count: usize) -> Value {
-    json!({"schema_version":"evidence-rag-search.v1","status":"retrieved_source_verified","query":args.question,
-        "selected_chunk_count":state.hits.len(),"hits":state.hits,"candidate_count":count,"used_bytes":state.used,
-        "budget_bytes":args.budget_bytes,"skipped_for_budget":state.skipped,"model_calls":0})
+    let mut output = json!({"schema_version":"evidence-rag-search.v1","status":"retrieved_source_verified","query":args.question,
+        "selected_chunk_count":state.hits.len(),"candidate_count":count,"used_bytes":state.used,
+        "budget_bytes":args.budget_bytes,"skipped_for_budget":state.skipped,"model_calls":0});
+    output["hits"] = Value::Array(state.hits);
+    output
 }
 
 #[cfg(test)]

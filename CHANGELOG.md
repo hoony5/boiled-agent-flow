@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reuse absent and single-guard decisions only inside native RAG read snapshots; keep exact SQL selection for multiple guards. Move decoded response values and reuse verified full-source digests without removing file safety checks. Record [guard, memory, I/O and contention measurements](docs/native-v0220-rag-guard-verification.md).
+
 - Use a single deferred read-only SQLite snapshot for native RAG search candidates and guard selection, preserving source verification and caller-owned assembly. Record [context substage and paired search measurements](docs/native-v0220-read-snapshot-verification.md).
 
 - Flatten validated dependency and reverse adjacency into contiguous edge arrays with indexed ranges, retaining traversal and validation contracts. Record paired latency, process peak memory and an optional RAG stage diagnostic in [compact graph verification](docs/native-v0220-compact-verification.md).

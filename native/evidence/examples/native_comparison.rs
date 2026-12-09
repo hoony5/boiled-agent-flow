@@ -197,8 +197,88 @@ fn followup(exes: &[&Path]) -> Value {
         "cases":{"lanes_10000_tasks_8000_workers":lanes,"rag_160_sources_12_sections":rag},
         "rag_logical_rows_sha256":logical_pin,"model_calls":0,"peak_memory_measured":false})
 }
+fn rag_guards(before: &Path, after: &Path) -> Value {
+    let mut results = serde_json::Map::new();
+    for guards in [0, 1, 2] {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("corpus");
+        std::fs::create_dir(&root).unwrap();
+        let entries: Vec<_> = (0..80).map(|i| {
+            let file = root.join(format!("source-{i:04}.md"));
+            let mut text = format!("# Source {i}\n");
+            if guards > 0 {
+                text.push_str("## Preconditions\nRequired: verify transaction rollback snapshot and artifact evidence.\n");
+            }
+            for j in 0..8 {
+                text.push_str(&format!("## Procedure {j}\nRun transaction rollback and verify the snapshot and artifact evidence.\n"));
+            }
+            if guards > 1 {
+                text.push_str("## Constraints\nDo not perform transaction rollback without verified snapshot and artifact evidence.\n");
+            }
+            std::fs::write(&file,text).unwrap();
+            json!({"name":format!("owner-{i:04}"),"path":file})
+        }).collect();
+        let db = d.path().join("index.sqlite3");
+        call(
+            before,
+            json!({"op":"rag_build","db":db,"roots":[root],"entries":entries})
+                .to_string()
+                .as_bytes(),
+        );
+        for budget in [512, 16_000, 36_000] {
+            let request = json!({"op":"rag_search","db":db,"roots":[root],
+                "question":"Verify transaction rollback snapshot recovery artifact evidence",
+                "aliases":["verify transaction"],"budget_bytes":budget});
+            results.insert(
+                format!("guards_{guards}_budget_{budget}"),
+                compare(before, after, &request, 31),
+            );
+        }
+    }
+    // Each single-section source fits in one chunk. This covers the exact
+    // full-source digest reuse path independently of the guard fixtures.
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    std::fs::create_dir(&root).unwrap();
+    let entries: Vec<_> = (0..32)
+        .map(|i| {
+            let path = root.join(format!("whole-{i:04}.md"));
+            std::fs::write(
+                &path,
+                "# Verify transaction rollback\nPreserve the snapshot and artifact evidence.\n",
+            )
+            .unwrap();
+            json!({"name":format!("whole-{i:04}"),"path":path})
+        })
+        .collect();
+    let db = d.path().join("index.sqlite3");
+    call(
+        before,
+        json!({"op":"rag_build","db":db,"roots":[root],"entries":entries})
+            .to_string()
+            .as_bytes(),
+    );
+    let request = json!({"op":"rag_search","db":db,"roots":[root],"question":"Verify transaction rollback snapshot artifact evidence","budget_bytes":36000});
+    results.insert(
+        "whole_source_chunks".into(),
+        compare(before, after, &request, 31),
+    );
+    json!({"kind":"native_rag_guard_comparison","warmups_per_arm":2,"samples_per_arm":31,
+        "baseline_sha256":sha(&std::fs::read(before).unwrap()),
+        "candidate_sha256":sha(&std::fs::read(after).unwrap()),
+        "model_calls":0,"peak_memory_measured":false,"cases":results})
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--rag-guards" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rag_guards(Path::new(&args[1]), Path::new(&args[2])))
+                .unwrap()
+        );
+        return;
+    }
     if args.len() == 3 && args[0] == "--hotpaths" {
         let before = Path::new(&args[1]);
         let after = Path::new(&args[2]);
