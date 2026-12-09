@@ -166,35 +166,55 @@ fn bitsets(children: &[Vec<usize>], order: &[usize], width: usize) -> Vec<usize>
     let n = children.len();
     let total = n.div_ceil(64);
     let mut counts = vec![0; n];
+    let mut rank = vec![0; n];
+    for (r, &i) in order.iter().enumerate() {
+        rank[i] = r;
+    }
+    // Rows and target bits share topological coordinates. A vertex cannot
+    // reach any earlier vertex: skip blocks and word prefixes that cannot
+    // contribute, independently of the original task identifier order.
     let mut bits = vec![0u64; n * width];
     for first in (0..total).step_by(width) {
         let words = width.min(total - first);
-        let bits = &mut bits[..n * words];
+        let upper = ((first + words) * 64).min(n);
+        let active = upper.saturating_sub(1);
+        let bits = &mut bits[..active * words];
         if first != 0 {
             bits.fill(0);
         }
-        for &i in order.iter().rev() {
+        for r in (0..active).rev() {
+            let i = order[r];
+            let start_word = (r / 64).saturating_sub(first);
             for &j in &children[i] {
-                let word = (j / 64).wrapping_sub(first);
-                let mask = 1u64 << (j % 64);
-                if word < words && bits[i * words + word] & mask != 0 {
+                let child_rank = rank[j];
+                if child_rank >= upper {
                     continue;
                 }
-                let (row, child) = if i < j {
-                    let (left, right) = bits.split_at_mut(j * words);
-                    (&mut left[i * words..(i + 1) * words], &right[..words])
-                } else {
-                    let (left, right) = bits.split_at_mut(i * words);
-                    (&mut right[..words], &left[j * words..(j + 1) * words])
-                };
+                let child_word = child_rank / 64;
+                let word = child_word.wrapping_sub(first);
+                let mask = 1u64 << (child_rank % 64);
+                if word < words && bits[r * words + word] & mask != 0 {
+                    continue;
+                }
+                if child_rank == active {
+                    // Last target: its row has no descendants in this block.
+                    if word < words {
+                        bits[r * words + word] |= mask;
+                    }
+                    continue;
+                }
+                let (left, right) = bits.split_at_mut(child_rank * words);
+                let row = &mut left[r * words..(r + 1) * words];
+                let child = &right[..words];
                 if word < words {
                     row[word] |= mask;
                 }
-                for (dst, src) in row.iter_mut().zip(child) {
+                let from = child_word.saturating_sub(first);
+                for (dst, src) in row[from..].iter_mut().zip(&child[from..]) {
                     *dst |= *src;
                 }
             }
-            counts[i] += bits[i * words..(i + 1) * words]
+            counts[i] += bits[r * words + start_word..(r + 1) * words]
                 .iter()
                 .map(|x| x.count_ones() as usize)
                 .sum::<usize>();

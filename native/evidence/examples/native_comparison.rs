@@ -199,6 +199,85 @@ fn followup(exes: &[&Path]) -> Value {
 }
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--hotpaths" {
+        let before = Path::new(&args[1]);
+        let after = Path::new(&args[2]);
+        let mut results = serde_json::Map::new();
+        for (name, tasks) in [
+            ("dense_diamonds_3000", graph(3000, "diamond")),
+            ("connected_diamonds_18001", interleaved(18000, true)),
+            ("disconnected_diamonds_18000", interleaved(18000, false)),
+            ("repeated_diamonds_18000", graph(18000, "diamond")),
+            ("chain_12000", graph(12000, "chain")),
+        ] {
+            results.insert(
+                name.into(),
+                compare(
+                    before,
+                    after,
+                    &json!({"op":"dispatch_priority","tasks":tasks}),
+                    31,
+                ),
+            );
+        }
+        let hits: Vec<_> = (0..512).map(|i| json!({
+            "chunk_id":format!("chunk-{i:04}"),"skill_name":"storage-rust",
+            "heading_path":["Recovery","Snapshot"],"description":"Rust transaction recovery",
+            "content":if i % 4 == 0 {
+                "Verify transaction rollback and preserve recovery evidence. ".repeat(32)
+            } else {
+                "Review the operational record and validate each artifact. ".repeat(32)
+            },
+            "facets":{"verification":true}
+        })).collect();
+        let request = json!({"op":"skill_rank","hits":hits,
+            "tokens":["rust","transaction","rollback","snapshot","verify","evidence","recovery",
+            "validation","artifact","integrity","constraint","precondition","nonexistent","verify transaction","verify"],
+            "owners":["storage-rust"],"weak_terms":["verify"],"technologies":["rust"],
+            "penalty_technologies":["rust"],"families":[],"dimensions":["verification"],
+            "phase_dimension":"verification","cross_domain":true,"has_job":true});
+        results.insert(
+            "skill_rank_512_hits".into(),
+            compare(before, after, &request, 31),
+        );
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("corpus");
+        std::fs::create_dir(&root).unwrap();
+        let entries: Vec<_> = (0..80).map(|i| {
+            let file = root.join(format!("source-{i:04}.md"));
+            let mut text = format!("# Source {i}\n");
+            for j in 0..8 {
+                text.push_str(&format!("## Procedure {j}\nVerify transaction rollback before recovery. Preserve the snapshot and artifact evidence.\n"));
+            }
+            std::fs::write(&file,text).unwrap();
+            json!({"name":format!("owner-{i:04}"),"path":file})
+        }).collect();
+        let db = d.path().join("index.sqlite3");
+        call(
+            before,
+            json!({"op":"rag_build","db":db,"roots":[root],"entries":entries})
+                .to_string()
+                .as_bytes(),
+        );
+        let request = json!({"op":"rag_search","db":db,"roots":[root],
+            "question":"Verify transaction rollback snapshot recovery artifact evidence",
+            "aliases":["verify transaction"],"budget_bytes":16000});
+        results.insert(
+            "rag_search_80_sources_640_sections".into(),
+            compare(before, after, &request, 31),
+        );
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+            "kind":"native_hotpath_comparison","warmups_per_arm":2,"samples_per_arm":31,
+            "baseline_sha256":sha(&std::fs::read(before).unwrap()),
+            "candidate_sha256":sha(&std::fs::read(after).unwrap()),
+            "model_calls":0,"peak_memory_measured":false,"cases":results}))
+            .unwrap()
+        );
+        return;
+    }
+
     if args.len() == 3 && args[0] == "--blocked" {
         let before = Path::new(&args[1]);
         let after = Path::new(&args[2]);

@@ -89,28 +89,40 @@ fn rank(hit: &mut Value, tokens: &[String]) -> Result<()> {
     let title = format!("{} {}", fields(hit, "skill_name")?, headings.join(" ")).to_lowercase();
     let desc = fields(hit, "description")?.to_lowercase();
     let content = fields(hit, "content")?.to_lowercase();
-    // Ordinary terms cannot span the ASCII space separating fields.
-    // Keep exact legacy cross-field matching for multiword aliases, including
-    // aliases that match only the concatenation and contribute zero weight.
+    let (terms, score, _) = score_fields(&title, &desc, &content, tokens);
+    hit["retrieval_score"] = json!(score);
+    hit["matched_terms"] = json!(terms);
+    Ok(())
+}
+
+// Unique matched terms are sorted; RAG counts each once, whereas skill
+// ranking preserves the original score contribution of duplicate tokens.
+pub(crate) fn score_fields<'a>(
+    title: &str,
+    desc: &str,
+    content: &str,
+    tokens: &'a [String],
+) -> (Vec<&'a str>, u64, u64) {
     let corpus = tokens
         .iter()
         .any(|t| t.contains(' '))
         .then(|| format!("{content} {desc} {title}"));
     let mut matches = BTreeMap::new();
+    let mut unique = 0;
+    let mut repeated = 0;
     for token in tokens {
-        if matches.contains_key(token.as_str()) {
+        if let Some(&weight) = matches.get(token.as_str()) {
+            repeated += weight;
             continue;
         }
-        let weight = weighted(token, &title, &desc, &content);
+        let weight = weighted(token, title, desc, content);
         if weight != 0 || corpus.as_ref().is_some_and(|c| word_present(token, c)) {
             matches.insert(token.as_str(), weight);
+            unique += weight;
+            repeated += weight;
         }
     }
-    let score: u64 = matches.values().sum();
-    let terms = matches.into_keys().collect::<Vec<_>>();
-    hit["retrieval_score"] = json!(score);
-    hit["matched_terms"] = json!(terms);
-    Ok(())
+    (matches.into_keys().collect(), unique, repeated)
 }
 
 #[cfg(test)]
@@ -151,6 +163,10 @@ mod rank_tests {
             let desc = hit["description"].as_str().unwrap().to_lowercase();
             let content = hit["content"].as_str().unwrap().to_lowercase();
             let score:u64 = expected.iter().map(|t| weighted(t,&title,&desc,&content)).sum();
+            let (actual, unique, repeated) = score_fields(&title, &desc, &content, &tokens);
+            prop_assert_eq!(actual, expected.iter().map(String::as_str).collect::<Vec<_>>());
+            prop_assert_eq!(unique, score);
+            prop_assert_eq!(repeated, tokens.iter().map(|t| weighted(t,&title,&desc,&content)).sum::<u64>());
             rank(&mut hit,&tokens).unwrap();
             prop_assert_eq!(&hit["matched_terms"],&json!(expected));
             prop_assert_eq!(&hit["retrieval_score"],&json!(score));

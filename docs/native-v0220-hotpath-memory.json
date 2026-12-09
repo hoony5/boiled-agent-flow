@@ -1,0 +1,298 @@
+{
+    "kind":  "windows_peak_process_memory",
+    "method":  "GetProcessMemoryInfo on retained process handle after exit",
+    "samples_per_arm":  9,
+    "cases":  {
+                  "connected_diamonds_18001":  {
+                                                   "result_sha256":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                   "before":  [
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36270080,
+                                                                      "peak_commit_bytes":  32833536
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36302848,
+                                                                      "peak_commit_bytes":  32849920
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36261888,
+                                                                      "peak_commit_bytes":  32854016
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36286464,
+                                                                      "peak_commit_bytes":  32854016
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36319232,
+                                                                      "peak_commit_bytes":  32882688
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36360192,
+                                                                      "peak_commit_bytes":  32870400
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36327424,
+                                                                      "peak_commit_bytes":  32878592
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36360192,
+                                                                      "peak_commit_bytes":  32882688
+                                                                  },
+                                                                  {
+                                                                      "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                      "peak_ws_bytes":  36360192,
+                                                                      "peak_commit_bytes":  32878592
+                                                                  }
+                                                              ],
+                                                   "after":  [
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35446784,
+                                                                     "peak_commit_bytes":  32845824
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35442688,
+                                                                     "peak_commit_bytes":  32845824
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35479552,
+                                                                     "peak_commit_bytes":  32821248
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35450880,
+                                                                     "peak_commit_bytes":  32841728
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35495936,
+                                                                     "peak_commit_bytes":  32817152
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35487744,
+                                                                     "peak_commit_bytes":  32813056
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35475456,
+                                                                     "peak_commit_bytes":  32854016
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35450880,
+                                                                     "peak_commit_bytes":  32821248
+                                                                 },
+                                                                 {
+                                                                     "digest":  "13da5e9a059e183cf54dd1de8b37fc5791d134952b3b20d490952218a885ce04",
+                                                                     "peak_ws_bytes":  35520512,
+                                                                     "peak_commit_bytes":  32817152
+                                                                 }
+                                                             ]
+                                               },
+                  "disconnected_diamonds_18000":  {
+                                                      "result_sha256":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                      "before":  [
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27758592,
+                                                                         "peak_commit_bytes":  24604672
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27754496,
+                                                                         "peak_commit_bytes":  24604672
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27734016,
+                                                                         "peak_commit_bytes":  24596480
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27754496,
+                                                                         "peak_commit_bytes":  24641536
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27770880,
+                                                                         "peak_commit_bytes":  24645632
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27746304,
+                                                                         "peak_commit_bytes":  24596480
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27705344,
+                                                                         "peak_commit_bytes":  24600576
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27746304,
+                                                                         "peak_commit_bytes":  24633344
+                                                                     },
+                                                                     {
+                                                                         "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                         "peak_ws_bytes":  27709440,
+                                                                         "peak_commit_bytes":  24604672
+                                                                     }
+                                                                 ],
+                                                      "after":  [
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27697152,
+                                                                        "peak_commit_bytes":  24588288
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27721728,
+                                                                        "peak_commit_bytes":  24600576
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27729920,
+                                                                        "peak_commit_bytes":  24625152
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27734016,
+                                                                        "peak_commit_bytes":  24604672
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27787264,
+                                                                        "peak_commit_bytes":  24633344
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27750400,
+                                                                        "peak_commit_bytes":  24608768
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27705344,
+                                                                        "peak_commit_bytes":  24608768
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27701248,
+                                                                        "peak_commit_bytes":  24596480
+                                                                    },
+                                                                    {
+                                                                        "digest":  "bfecec0347d4412b93c0511bd827fe7ea00a649969205914f5ae570d4d7148a4",
+                                                                        "peak_ws_bytes":  27705344,
+                                                                        "peak_commit_bytes":  24604672
+                                                                    }
+                                                                ]
+                                                  },
+                  "connected_diamonds_1001":  {
+                                                  "result_sha256":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                  "before":  [
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6230016,
+                                                                     "peak_commit_bytes":  2220032
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6234112,
+                                                                     "peak_commit_bytes":  2215936
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6242304,
+                                                                     "peak_commit_bytes":  2232320
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6242304,
+                                                                     "peak_commit_bytes":  2220032
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6242304,
+                                                                     "peak_commit_bytes":  2232320
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6238208,
+                                                                     "peak_commit_bytes":  2232320
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6242304,
+                                                                     "peak_commit_bytes":  2224128
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6242304,
+                                                                     "peak_commit_bytes":  2228224
+                                                                 },
+                                                                 {
+                                                                     "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                     "peak_ws_bytes":  6246400,
+                                                                     "peak_commit_bytes":  2228224
+                                                                 }
+                                                             ],
+                                                  "after":  [
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6238208,
+                                                                    "peak_commit_bytes":  2228224
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6246400,
+                                                                    "peak_commit_bytes":  2248704
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6250496,
+                                                                    "peak_commit_bytes":  2228224
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6238208,
+                                                                    "peak_commit_bytes":  2240512
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6234112,
+                                                                    "peak_commit_bytes":  2228224
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6242304,
+                                                                    "peak_commit_bytes":  2228224
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6242304,
+                                                                    "peak_commit_bytes":  2232320
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6246400,
+                                                                    "peak_commit_bytes":  2236416
+                                                                },
+                                                                {
+                                                                    "digest":  "b32f3d8054f7efcd5d29453473a8bfe19783013d76d646a2c9c8ed31037d1d30",
+                                                                    "peak_ws_bytes":  6246400,
+                                                                    "peak_commit_bytes":  2236416
+                                                                }
+                                                            ]
+                                              }
+              }
+}

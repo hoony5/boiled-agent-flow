@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Prune unreachable target blocks and zero word prefixes using topological bitset coordinates; preserve exact descendant counts and the existing matrix bound.
+- Reuse lexical matching weights and normalized fields in skill ranking while preserving duplicate-token scores and multiword aliases. Record paired CLI latency and process memory in [hotpath verification](docs/native-v0220-hotpath-verification.md).
+
 - Partition general dispatch DAGs into weakly connected components; preserve exact sparse suffix reuse with bounded traversal work, then compute distinct descendants with disjoint, memory-bounded bitset blocks when required.
 
 - Reuse a proven contiguous reachable suffix in large sparse DAGs, preserving exact traversal for the uncovered prefix. Avoid a second map lookup when rejecting duplicate JSON keys.

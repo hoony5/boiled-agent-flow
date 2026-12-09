@@ -59,7 +59,12 @@ pub fn rank(i: Ranking) -> Result<Value> {
         if !i.cross_domain && i.has_job && !same {
             continue;
         }
-        let matched = retrieval::matched(hit, &i.tokens)?;
+        let headings: Vec<String> = decode(hit["heading_path"].clone())?;
+        // Keep the former matched() validation order, but normalize once.
+        let text = fields(hit, "content")?.to_lowercase();
+        let desc = fields(hit, "description")?.to_lowercase();
+        let title = format!("{} {}", name, headings.join(" ")).to_lowercase();
+        let (matched, _, base) = retrieval::score_fields(&title, &desc, &text, &i.tokens);
         if matched.is_empty() {
             continue;
         }
@@ -71,19 +76,11 @@ pub fn rank(i: Ranking) -> Result<Value> {
         if !same
             && (incompatible
                 || matched.len() < 2
-                || matched.iter().all(|v| i.weak_terms.contains(v)))
+                || matched.iter().all(|v| i.weak_terms.contains(*v)))
         {
             continue;
         }
-        let headings: Vec<String> = decode(hit["heading_path"].clone())?;
-        let title = format!("{} {}", name, headings.join(" ")).to_lowercase();
-        let desc = fields(hit, "description")?.to_lowercase();
-        let text = fields(hit, "content")?.to_lowercase();
-        let base: i64 = i
-            .tokens
-            .iter()
-            .map(|t| retrieval::weighted(t, &title, &desc, &text) as i64)
-            .sum();
+        let base = base as i64;
         let facets = hit["facets"]
             .as_object()
             .ok_or("skill_rank_facets_invalid")?;
@@ -113,7 +110,7 @@ pub fn rank(i: Ranking) -> Result<Value> {
         };
         out.push((
             base + bonus - penalty,
-            fields(hit, "chunk_id")?.to_owned(),
+            fields(hit, "chunk_id")?,
             index,
             matched,
         ));

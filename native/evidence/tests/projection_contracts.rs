@@ -86,3 +86,20 @@ fn rank_uses_host_vocabulary_and_rejects_unrelated_candidates() {
     assert_eq!(r[0]["matched_terms"], json!(["api", "domain", "rust"]));
     assert_eq!(r[0]["retrieval_score"], 32);
 }
+
+#[test]
+fn ranking_preserves_duplicate_weights_and_cross_field_aliases() {
+    let r = run(
+        "skill_rank",
+        json!({"hits":[{"chunk_id":"a","skill_name":"storage","heading_path":["rollback"],
+        "description":"snapshot","content":"verify","facets":{}}],
+        "tokens":["verify","verify","verify snapshot","storage rollback"],"owners":["storage"],
+        "weak_terms":[],"technologies":[],"penalty_technologies":[],"families":[],
+        "dimensions":[],"phase_dimension":null,"cross_domain":true,"has_job":false}),
+    );
+    assert_eq!(
+        r,
+        json!([{"index":0,"retrieval_score":8,
+        "matched_terms":["storage rollback","verify","verify snapshot"]}])
+    );
+}
