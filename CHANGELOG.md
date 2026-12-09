@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reuse an integer-indexed dependency graph and its validation postorder for dispatch; bypass reachability storage for a total topological order and skip already-covered transitive unions in general DAGs.
+- Normalize ranked RAG fields once while preserving legacy multiword alias matches, weights, Unicode handling and deterministic order.
+- Add arbitrary-topology and validation-precedence regressions, multilingual ranking properties and a native dispatch comparison mode.
+- Record measured dispatch timings and exact result equality in [indexed DAG verification](docs/native-v0220-dispatch-verification.md).
+
 - Retain the native follow-up benchmark, including complete logical RAG table equality and before/after release CLI timings. See [verification](docs/native-v0220-followup-verification.md).
 
 - Preserve exact lane assignment while replacing large-capacity lane scans with logarithmic minimum-tree queries and updates.

@@ -9,7 +9,11 @@ use std::{
 static ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:[a-z][a-z0-9_-]{0,63}|[a-z][a-z0-9]{1,2}-[A-Z][A-Z0-9]{1,3}-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,}))\z").unwrap()
 });
-pub(crate) type Graph<'a> = BTreeMap<&'a str, Vec<&'a str>>;
+pub(crate) struct Graph<'a> {
+    pub names: Vec<&'a str>,
+    pub parents: Vec<Vec<usize>>,
+    pub order: Vec<usize>,
+}
 fn id(s: &str, label: &str) -> Result<()> {
     if s.len() <= 64 && ID.is_match(s) {
         Ok(())
@@ -17,70 +21,88 @@ fn id(s: &str, label: &str) -> Result<()> {
         Err(format!("invalid_identifier:{label}"))
     }
 }
-fn graph(tasks: &Value) -> Result<Graph<'_>> {
-    let rows = tasks.as_object().ok_or("invalid_task_graph")?;
-    let mut g = Graph::new();
-    for (tid, task) in rows {
-        id(tid, "task_id")?;
-        let deps = task["depends_on"]
-            .as_array()
-            .ok_or_else(|| format!("invalid_task_dependencies:{tid}"))?;
-        let mut out = Vec::with_capacity(deps.len());
-        let mut seen = BTreeSet::new();
-        for dep in deps {
-            let dep = dep.as_str().ok_or("invalid_identifier:dependency_id")?;
-            id(dep, "dependency_id")?;
-            if !seen.insert(dep) {
-                return Err(format!("duplicate_dependency:{tid}"));
-            }
-            out.push(dep);
-        }
-        g.insert(tid.as_str(), out);
-    }
-    for (tid, ds) in &g {
-        if !ds.iter().all(|d| d != tid && g.contains_key(d)) {
-            return Err(format!("unknown_or_self_dependency:{tid}"));
-        }
-    }
-    Ok(g)
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mark {
-    Visiting,
-    Done,
-}
 pub fn validate(tasks: &Value) -> Result<()> {
     validated(tasks).map(|_| ())
 }
 pub(crate) fn validated(tasks: &Value) -> Result<Graph<'_>> {
-    let g = graph(tasks)?;
-    let mut marks: BTreeMap<&str, Mark> = BTreeMap::new();
-    for &root in g.keys() {
-        if marks.contains_key(root) {
+    let rows = tasks.as_object().ok_or("invalid_task_graph")?;
+    let mut names: Vec<_> = rows.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    let n = names.len();
+    let mut parents = vec![Vec::new(); n];
+    let mut seen = vec![usize::MAX; n];
+    let mut invalid: Option<usize> = None;
+    for (tid, task) in rows {
+        id(tid, "task_id")?;
+        let index = names.binary_search(&tid.as_str()).unwrap();
+        let deps = task["depends_on"]
+            .as_array()
+            .ok_or_else(|| format!("invalid_task_dependencies:{tid}"))?;
+        let mut out = Vec::with_capacity(deps.len());
+        // Preserve validation precedence: malformed/duplicate IDs precede
+        // the later unknown/self-dependency check, even on different rows.
+        let mut unknown = BTreeSet::new();
+        for dep in deps {
+            let dep = dep.as_str().ok_or("invalid_identifier:dependency_id")?;
+            id(dep, "dependency_id")?;
+            let duplicate = match names.binary_search(&dep) {
+                Ok(p) => {
+                    let duplicate = seen[p] == index;
+                    seen[p] = index;
+                    out.push(p);
+                    if p == index {
+                        invalid = Some(invalid.map_or(index, |i| i.min(index)));
+                    }
+                    duplicate
+                }
+                Err(_) => {
+                    invalid = Some(invalid.map_or(index, |i| i.min(index)));
+                    !unknown.insert(dep)
+                }
+            };
+            if duplicate {
+                return Err(format!("duplicate_dependency:{tid}"));
+            }
+        }
+        parents[index] = out;
+    }
+    if let Some(index) = invalid {
+        return Err(format!("unknown_or_self_dependency:{}", names[index]));
+    }
+    let mut marks = vec![0u8; n];
+    let mut stack = Vec::new();
+    let mut order = Vec::with_capacity(n);
+    for root in 0..n {
+        if marks[root] != 0 {
             continue;
         }
-        let mut stack = vec![(root, 0)];
-        marks.insert(root, Mark::Visiting);
+        stack.push((root, 0));
+        marks[root] = 1;
         while let Some((tid, offset)) = stack.last_mut() {
-            let ds = &g[*tid];
+            let ds = &parents[*tid];
             if *offset == ds.len() {
-                marks.insert(*tid, Mark::Done);
+                marks[*tid] = 2;
+                order.push(*tid);
                 stack.pop();
                 continue;
             }
             let dep = ds[*offset];
             *offset += 1;
-            match marks.get(dep) {
-                Some(Mark::Visiting) => return Err(format!("dependency_cycle:{dep}")),
-                Some(Mark::Done) => {}
-                None => {
-                    marks.insert(dep, Mark::Visiting);
+            match marks[dep] {
+                1 => return Err(format!("dependency_cycle:{}", names[dep])),
+                2 => {}
+                _ => {
+                    marks[dep] = 1;
                     stack.push((dep, 0));
                 }
             }
         }
     }
-    Ok(g)
+    Ok(Graph {
+        names,
+        parents,
+        order,
+    })
 }
 
 // A delegation partitions its known task dependencies, not its authority.

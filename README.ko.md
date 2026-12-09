@@ -128,6 +128,8 @@ cargo build --release --locked --manifest-path native/transport/Cargo.toml
 cargo build --release --locked --manifest-path native/process/Cargo.toml
 ~~~
 
+전체 크레이트를 반복 빌드할 때는 저장소 루트에서 각 명령에 `--target-dir target`을 선택적으로 추가한다. Cargo가 Transport의 Evidence 의존성을 포함해 호환되는 빌드 산출물을 재사용하며 실행 파일과 라이브러리는 `target/release`에서 확인한다. 기본 개별 target 경로, lockfile 및 오프라인·네트워크 경계는 유지한다.
+
 ### 네이티브 CLI
 
 저장소 루트에서 실행 파일을 호출한다(Windows는 .exe 추가). 기존 콘솔 명령을 대체하며 JSON stdin 계약은 유지한다. DB 상위 디렉터리를 먼저 생성한다.

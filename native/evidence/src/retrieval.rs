@@ -85,18 +85,77 @@ pub fn matched(hit: &Value, tokens: &[String]) -> Result<Vec<String>> {
         .collect())
 }
 fn rank(hit: &mut Value, tokens: &[String]) -> Result<()> {
-    let terms = matched(hit, tokens)?;
     let headings: Vec<String> = decode(hit["heading_path"].clone())?;
     let title = format!("{} {}", fields(hit, "skill_name")?, headings.join(" ")).to_lowercase();
     let desc = fields(hit, "description")?.to_lowercase();
     let content = fields(hit, "content")?.to_lowercase();
-    let score: u64 = terms
+    // Ordinary terms cannot span the ASCII space separating fields.
+    // Keep exact legacy cross-field matching for multiword aliases, including
+    // aliases that match only the concatenation and contribute zero weight.
+    let corpus = tokens
         .iter()
-        .map(|t| weighted(t, &title, &desc, &content))
-        .sum();
+        .any(|t| t.contains(' '))
+        .then(|| format!("{content} {desc} {title}"));
+    let mut matches = BTreeMap::new();
+    for token in tokens {
+        if matches.contains_key(token.as_str()) {
+            continue;
+        }
+        let weight = weighted(token, &title, &desc, &content);
+        if weight != 0 || corpus.as_ref().is_some_and(|c| word_present(token, c)) {
+            matches.insert(token.as_str(), weight);
+        }
+    }
+    let score: u64 = matches.values().sum();
+    let terms = matches.into_keys().collect::<Vec<_>>();
     hit["retrieval_score"] = json!(score);
     hit["matched_terms"] = json!(terms);
     Ok(())
+}
+
+#[cfg(test)]
+mod rank_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn cross_field_alias_keeps_legacy_zero_weight_match() {
+        let mut hit = json!({"content":"verify","description":"snapshot","skill_name":"storage","heading_path":["rollback"]});
+        rank(
+            &mut hit,
+            &[
+                "verify snapshot".into(),
+                "storage rollback".into(),
+                "verify".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            hit["matched_terms"],
+            json!(["storage rollback", "verify", "verify snapshot"])
+        );
+        assert_eq!(hit["retrieval_score"], 7);
+    }
+
+    proptest! {
+        #[test]
+        fn ranking_matches_legacy_normalization_and_weights(
+            pieces in prop::collection::vec(prop::sample::select(vec!["A", "a", "aa", "한글", "검증", "Σ", "ΟΣ", "ς", "İ", "\u{301}", " ", "-", "\t"]), 4..80),
+            terms in prop::collection::vec(prop::sample::select(vec!["a", "aa", "한글", "검증", "σ", "ς", "ος", "i\u{307}", "a a", "한글 검증", " ", "aa 한글", "", "a\t"]), 0..40)
+        ) {
+            let field = |offset| pieces.iter().skip(offset).step_by(4).copied().collect::<String>();
+            let mut hit = json!({"content":field(0),"description":field(1),"skill_name":field(2),"heading_path":[field(3)]});
+            let tokens:Vec<String> = terms.into_iter().map(str::to_owned).collect();
+            let expected = matched(&hit,&tokens).unwrap();
+            let title = format!("{} {}",hit["skill_name"].as_str().unwrap(),hit["heading_path"][0].as_str().unwrap()).to_lowercase();
+            let desc = hit["description"].as_str().unwrap().to_lowercase();
+            let content = hit["content"].as_str().unwrap().to_lowercase();
+            let score:u64 = expected.iter().map(|t| weighted(t,&title,&desc,&content)).sum();
+            rank(&mut hit,&tokens).unwrap();
+            prop_assert_eq!(&hit["matched_terms"],&json!(expected));
+            prop_assert_eq!(&hit["retrieval_score"],&json!(score));
+        }
+    }
 }
 pub fn diversity(hits: &[Value], score_key: &str, owner_key: &str) -> Result<Vec<usize>> {
     if hits.is_empty() {

@@ -58,6 +58,58 @@ proptest! {
             prop_assert_eq!(dispatch::priority(&graph(n,&filtered)).unwrap(),oracle(n,&filtered));
         }
     }
+
+    #[test]
+    fn arbitrary_topological_labels_match_closure(
+        n in 2usize..12,
+        mask in prop::collection::vec(any::<bool>(), 144),
+        priorities in prop::collection::vec(any::<u32>(), 12)
+    ) {
+        let mut perm: Vec<_> = (0..n).collect();
+        perm.sort_by_key(|&i| (priorities[i], i));
+        let edges: Vec<_> = (0..n).flat_map(|a| (a+1..n).map(move |b|(a,b)))
+            .filter(|&(a,b)| mask[a*12+b])
+            .map(|(a,b)|(perm[a],perm[b])).collect();
+        prop_assert_eq!(dispatch::priority(&graph(n,&edges)).unwrap(), oracle(n,&edges));
+        // Redundant edges on a complete reachability order must not change
+        // that order, even when identifier order differs from topology.
+        let mut total = edges;
+        for pair in perm.windows(2) {
+            let edge = (pair[0],pair[1]);
+            if !total.contains(&edge) {total.push(edge);}
+        }
+        prop_assert_eq!(dispatch::priority(&graph(n,&total)).unwrap(), oracle(n,&total));
+    }
+}
+
+#[test]
+fn validation_errors_keep_their_original_precedence() {
+    use boiled_evidence_core::graph::validate;
+    for (tasks, expected) in [
+        (
+            json!({"a":{"depends_on":["outside"]},"b":{"depends_on":["a","a"]}}),
+            "duplicate_dependency:b",
+        ),
+        (
+            json!({"a":{"depends_on":["outside","outside"]}}),
+            "duplicate_dependency:a",
+        ),
+        (
+            json!({"a":{"depends_on":["a"]},"b":{"depends_on":["BAD"]}}),
+            "invalid_identifier:dependency_id",
+        ),
+        (
+            json!({"a":{"depends_on":["outside"]},"b":{"depends_on":["b"]}}),
+            "unknown_or_self_dependency:a",
+        ),
+        (
+            json!({"a":{"depends_on":["c"]},"b":{"depends_on":["a"]},"c":{"depends_on":["b"]}}),
+            "dependency_cycle:a",
+        ),
+    ] {
+        assert_eq!(validate(&tasks).unwrap_err(), expected);
+        assert_eq!(dispatch::priority(&tasks).unwrap_err(), expected);
+    }
 }
 
 #[test]

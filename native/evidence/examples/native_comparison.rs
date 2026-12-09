@@ -14,7 +14,17 @@ fn graph(n: usize, shape: &str) -> Value {
     json!((0..n)
         .map(|i| {
             let mut deps = Vec::new();
-            if i > 0 {
+            if shape == "diamond" && i > 0 {
+                match i % 3 {
+                    0 => {
+                        deps.push(format!("t{:05}", i - 2));
+                        deps.push(format!("t{:05}", i - 1));
+                        deps.push(format!("t{:05}", i - 3));
+                    }
+                    1 => deps.push(format!("t{:05}", i - 1)),
+                    _ => deps.push(format!("t{:05}", i - 2)),
+                }
+            } else if i > 0 {
                 let p = if shape == "forest" {
                     (i - 1) / 2
                 } else {
@@ -152,6 +162,29 @@ fn followup(exes: &[&Path]) -> Value {
 }
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--dispatch" {
+        let before = Path::new(&args[1]);
+        let after = Path::new(&args[2]);
+        let mut results = serde_json::Map::new();
+        for (name, n, shape) in [
+            ("joined_1500", 1500, "joined"),
+            ("joined_12000", 12000, "joined"),
+            ("diamond_3000", 3000, "diamond"),
+            ("forest_12000", 12000, "forest"),
+        ] {
+            results.insert(
+                name.into(),
+                compare(
+                    before,
+                    after,
+                    &json!({"op":"dispatch_priority","tasks":graph(n,shape)}),
+                    15,
+                ),
+            );
+        }
+        println!("{}", serde_json::to_string_pretty(&json!({"kind":"native_dispatch_comparison","cases":results,"warmups_per_arm":2,"samples_per_arm":15,"model_calls":0})).unwrap());
+        return;
+    }
     if args.len() == 5 && args[0] == "--followup" {
         let exes: Vec<_> = args[1..].iter().map(Path::new).collect();
         println!(
