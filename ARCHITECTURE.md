@@ -138,6 +138,8 @@ Neither package imports the other. The core shares small canonical-hash, identif
 
 Treat single-agent and multi-agent execution as two arms of an experiment, not as different definitions of success. Freeze goal, accessible inputs, tools, permissions, model settings and acceptance cases; vary execution strategy, record actual cost and latency, and compare matched outcomes. The included synthetic fixture tests the comparison machinery, not the hypothesis itself.
 
+> Historical integration milestones (v0.6.0–v0.20.0). These records describe the original host integration at each version, not current public dependencies. Since v0.22.0 the public checkout is Rust-only; see [current verification](docs/native-v0220-dispatch-verification.md). Private host integration remains separate.
+
 ## Native evidence and QA (v0.6.0)
 
 The standalone CLI and ABI v1 share one Rust implementation for Markdown evidence, SQLite FTS5, source verification, declarative QA and JUnit/TRX results. The host still owns source authorization, trusted pins, independent acceptance, and orchestration. The native checker does not execute tests or infer product acceptance. See [the native contract](native/evidence/README.md) and [migration evidence](docs/evidence-rust-migration.md).

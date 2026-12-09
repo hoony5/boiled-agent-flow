@@ -38,7 +38,7 @@ Ballistic이 고정하는 것은 **달성해야 할 결과**이지 모든 구현
 
 동일한 계획·초기 상태·순서가 고정된 관측 이벤트를 입력하면 제어기는 동일한 상태를 재현할 수 있어야 한다. 모델 응답, 실제 소요 시간, 외부 부작용은 관측값이지 결정론적 운동 법칙이 아니다. 미확인 시간과 영향은 미확인으로 남기며 ETA·확률·진척률을 임의로 만들지 않는다.
 
-[실행 궤적 모델과 검증](ARCHITECTURE.ko.md#예측-가능한-실행-궤적)에서 모델의 목표와 한계를 설명한다. 이번 공개본은 이를 뒷받침하는 기반 기능이며 실제 궤적 예측기나 물리 엔진을 포함하지 않는다.
+[실행 궤적 모델과 검증](ARCHITECTURE.ko.md#예측-가능한-실행-궤적)에서 모델의 목표와 한계를 설명한다. 공개본은 결정적 오프라인 궤적 계산기를 포함하며, 호스트가 검증된 관측과 시각을 제공한다. 물리 엔진이나 실제 에이전트 런타임은 포함하지 않는다.
 
 
 ### Role ≠ Agent ≠ Model
@@ -92,7 +92,7 @@ flowchart TD
 
 ## 공개 범위 (v0.22.0)
 
-v0.21.0은 단일 선행 또는 단일 후속 구조 DAG의 정확한 우선순위 계산, 복사를 줄인 산출물 스냅샷, 독립 홀드아웃으로 평가하는 경험적 구간 후보, SSE 종료 검증을 제공한다. 일반 DAG도 중복 후손을 제외한 정확한 결과를 유지한다. 이는 공급자 독립적 계산 및 검증 기반이며, 실행 권한이나 실제 모델 품질의 증명이 아니다. [릴리스 검증 및 실측](docs/native-v0210-verification.md)을 참고한다.
+공개 네이티브 기반은 인덱스 기반 DAG 우선순위 계산, 복사를 줄인 산출물 스냅샷, 독립 홀드아웃으로 평가하는 경험적 구간 후보, SSE 종료 검증을 제공한다. 일반 DAG도 중복 후손을 제외한 정확한 결과를 유지한다. 이는 공급자 독립적 계산 및 검증 기반이며, 실행 권한이나 실제 모델 품질의 증명이 아니다. [최신 3개 플랫폼 검증](docs/native-v0220-dispatch-verification.md)을 참고한다.
 
 기존 Agent Flow에서 독립적으로 분리한 공급자 중립 기반이다. 기본 오프라인 코어는 모델 호출·작업자 명령 실행·훅 설치를 수행하지 않는다. 별도 빌드한 Windows 프로세스 라이브러리는 호스트가 명시적으로 승인한 명령을 실행할 수 있지만, 전체 에이전트 런타임이나 권한 판정기는 아니다.
 
@@ -170,60 +170,8 @@ cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --examp
 cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload -- --ranked
 ~~~
 
-[이관 검증](docs/native-v0220-verification.md)을 참고한다. Python import API 및 콘솔 스크립트 제거는 의도적인 호환성 변경이다. 이전 구현과 실측은 [v0.21.0 태그](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0)에 보존한다. 비공개 호스트는 이번 이관 범위가 아니다.
+[이관 검증](docs/native-v0220-verification.md)과 [최신 3개 플랫폼 검증](docs/native-v0220-dispatch-verification.md)을 참고한다. Python import API 및 콘솔 스크립트 제거는 의도적인 호환성 변경이다. 이전 구현과 실측은 [v0.21.0 태그](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0)에 보존한다. 비공개 호스트는 이번 이관 범위가 아니다. 이전 단계는 [아키텍처의 이관 기록](ARCHITECTURE.ko.md#네이티브-evidence-rag-및-qa-v060)과 [변경 이력](CHANGELOG.md)에 보존하며, 현재 런타임의 의존성을 의미하지 않는다.
 
 ## 라이선스
 
 [MIT](LICENSE) · BOILED (보일드) / hoony5. 제3자 권리는 별도로 적용된다.
-
-## 네이티브 실행 계약
-
-[Runtime Contracts 스킬](skills/runtime-contracts/SKILL.md) · [이관 검증 및 실측](docs/runtime-rust-migration.md). 원장 기록, 잠금, 권한 및 최종 합격 판정은 기존 호스트에 남아 있다.
-
-## 네이티브 랭킹 및 진행 상태
-
-[네이티브 API](native/evidence/README.md) · [이관 검증 및 실측](docs/projection-rust-migration.md). 내부 직무별 스킬 정책 및 실제 작업 권한은 호스트에 남아 있다.
-
-## 네이티브 원장 저장 및 잠금
-
-[API](native/evidence/README.md) · [이관 검증 및 실측](docs/io-rust-migration.md). 원본 권한 및 전체 트랜잭션의 잠금 수명과 복구는 호스트가 책임진다.
-
-## 네이티브 JSON 및 공급자 정책
-
-[API](native/evidence/README.md) · [이관 검증 및 실측](docs/json-policy-rust-migration.md). 공급자 호출이나 실행권을 부여하지 않는다.
-
-## 네이티브 공급자 응답 및 실행 시도
-
-[API](native/evidence/README.md) · [이관 검증 및 실측](docs/provider-rust-migration.md). 모델 호출과 요율표·원장 기록 및 승인 권한은 호스트에 남아 있다.
-
-## 네이티브 SSE와 회차별 영수증
-
-[API](native/evidence/README.md) · [이관 검증 및 실측](docs/sse-round-rust-migration.md). HTTP 전송과 자격 증명·실행 권한은 기존 호스트에 남아 있다.
-
-## 네이티브 HTTP/SSE 전송
-
-[전송 API 및 신뢰 경계](native/transport/README.md) · [실측 및 검증](docs/http-rust-migration.md). 로컬 시험은 실제 키나 모델 호출을 사용하지 않는다. Batch 등 다른 전송 경로는 아직 호스트에 남아 있다.
-
-## 네이티브 스트리밍 공급자 경로 (v0.15.0)
-
-Batch 업로드·생성·조회·취소·다운로드 및 저장 응답 조회가 고정 주소 네이티브 HTTP 스트리밍 핸들을 사용한다. 기존 호스트의 조기 응답 ID 관측과 GET 전용 복구, 파일 크기 제한, 비용·승인 정책을 보존한다. [전송 계약](native/transport/README.md) · [검증 결과](docs/http-stream-rust-migration.md).
-
-## 추가 네이티브 Responses 경로 (v0.16.0)
-
-입력 토큰 계산과 계약·리뷰·빌드·공유 메모리·5계층 진단 요청의 HTTP 전송을 기존 Rust 모듈로 통합했다. 요청 검증·비용·권한·응답 판정은 호스트에 유지한다. 당시 관리자 청구 조회와 온라인 인증은 별도 신뢰 경계 검증을 위해 이관에서 제외했다. [검증](docs/remaining-http-rust-migration.md).
-
-## 네이티브 관리자 조회·세션 전송 및 작업 편성 (v0.17.0)
-
-조직 비용과 프로젝트 조회는 고정 API 주소의 GET 전용 진입점으로, AuthServer는 호스트가 제공하는 정확한 URL 핀과 HTTPS를 검증하는 별도 진입점으로 분리한다. 합성 루프백 HTTP는 명시적 허용과 포트가 필요하다. 실제 세션 권한 판정 및 Decimal 청구 집계는 기존 호스트에 남아 있으며 고객 청구 승인이나 작업 수용을 증명하지 않는다. 위임의 내부·외부 의존성 및 유예 검증 단계의 의존성 제약을 Rust에서 확인한다. [검증](docs/authority-schedule-rust-migration.md).
-
-## 네이티브 작업 배정 및 워커 관측 (v0.18.0)
-
-DAG의 고유 후속 노드 수를 역위상 순서에서 비트셋으로 집계하고 기존 우선순위와 ID 정렬 규칙을 보존한다. 비트셋 작업 집합이 32 MiB를 초과하면 동일 결과의 희소 탐색으로 전환한다. 현재 실행 중 작업과 가용 슬롯을 계산하며 소유자 미확인 작업도 점유로 처리한다. 모델 재시도 및 승격은 호스트가 제공한 기존 카탈로그와 실패 원인·검증 사실을 사용한다. 워커 로그는 원본 바이트로 전달하여 해시·오류·토큰 사용량을 계산하고 원문은 영수증에 포함하지 않는다. 실제 프로세스 생성·중단·트리 소유권과 최종 수용은 호스트가 책임진다. [검증 및 실측](docs/orchestration-rust-migration.md).
-
-## 네이티브 Windows 프로세스 수명 관리 (v0.19.0)
-
-일반 EXE는 Windows CreateProcessW의 중단 상태 및 생성 시점 Job 편입을 이용해 시작한다. Relay는 기존 권한·비용 예약·원장 arm 기록이 성공한 뒤에만 실행을 재개한다. 부모와 자식의 실제 OS 핸들로 종료를 관측하며, Job 종료 후 활성 프로세스 수가 0인지 확인한다. BAT/CMD는 기존 Python 게이트를 유지하지만 외부 프로세스는 동일한 Job 안에서 실행한다. POSIX, 일반 워커 Popen 및 전체 오케스트레이터는 아직 호스트에 남아 있다. Job은 샌드박스나 고객 권한 증명이 아니다. [실측 및 검증](docs/process-rust-migration.md).
-
-## 네이티브 일반 워커 수명 관리 (v0.20.0)
-
-관리형 fixture 워커와 Provider fixture 실행은 중단 상태 Job 생성, 호스트가 제한한 명시적 환경 및 stdin 파이프, 검증된 종료를 제공하는 Rust 프로세스 라이브러리를 사용한다. 프로세스 ABI가 2로 변경되었으므로 이전 DLL을 재사용하지 말고 다시 빌드해야 한다. 실제 종료 시 Job 활성 멤버 0과 루트·종료 직전 확보한 멤버 핸들의 종료 신호를 확인한다. 일반적인 Popen 전체 대체나 POSIX 이관, 실제 모델 CLI 실행 허용은 범위 밖이다. [검증 및 실측](docs/native-worker-rust-migration.md).

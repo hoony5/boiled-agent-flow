@@ -1,6 +1,6 @@
 # Security boundaries
 
-This release is a local, offline library. It does not launch agents or external programs, authorize tools, or install hooks. The host is responsible for authentication, execution isolation, permissions, atomic queue transitions and acceptance.
+The Ballistic and Evidence cores are local, offline libraries. They do not launch agents or external programs, authorize tools, or install hooks. The separately built optional Transport and Windows Process crates can perform explicitly requested network and process operations; they do not confer authorization. The host is responsible for authentication, execution isolation, permissions, atomic queue transitions and acceptance.
 
 - Use only caller-approved evidence and source roots. Do not place secrets, credentials, private run logs or a production data dump in examples or an index committed to Git.
 - The path/receipt helpers and QA readers are intended for cooperative local workspaces. They are not a hardened sandbox against a concurrent adversarial writer. Isolate untrusted workers at the OS/container boundary.
@@ -28,9 +28,9 @@ This release is a local, offline library. It does not launch agents or external 
 
 - v0.15.0 raw streaming HTTP is restricted to the fixed API origin and an exact method/path/header allowlist. Production requests are explicit caller-authorized operations; fixture requests are literal loopback and dummy-key only. Raw response bodies, including error bodies, are untrusted data available to the host; the host retains its size limits and redaction policy. Close response handles on success and failure. These are local transport contracts, not authentication, billing or exactly-once execution guarantees.
 
-- v0.16.0 adds only the fixed Responses input-token counter route; it does not authorize invoice or account decisions. Administrative Costs and external AuthServer URLs remain outside the native transport allowlist. Auxiliary host requests still require explicit approval and cost policy; no fallback to Python network transport is introduced.
+- The ordinary Responses transport also admits the fixed input-token counter route. It does not admit administrative Costs or external AuthServer URLs through that entry point. Auxiliary host requests still require explicit approval and cost policy.
 
-- v0.17.0 separates read-only admin and AuthServer transport from ordinary provider routes. A trusted host must supply the correct bearer and authority URL pin. No redirects, proxy inheritance, generic URL routing, identity authority, invoice settlement or customer credit mutation are introduced. Synthetic loopback HTTP requires explicit opt-in and port. Exact admin aggregate arithmetic and remote membership validation remain outside the Rust transport.
+- Separate read-only admin and AuthServer entry points remain distinct from ordinary provider routes. A trusted host must supply the correct bearer and authority URL pin. No redirects, proxy inheritance, generic URL routing, identity authority, invoice settlement or customer credit mutation are introduced. Synthetic loopback HTTP requires explicit opt-in and port. The dedicated TLS fixture accepts only the exact pinned literal HTTPS loopback authority and fixture CA; it does not alter production trust. Exact admin aggregate arithmetic and remote membership validation remain outside the Rust transport.
 
 - v0.18.0 native dispatch and adaptive projections consume host-verified inputs and cannot authorize execution. The raw worker-log ABI borrows bytes only; the host must retain its owned-file checks, configured resource limits and process identity. Diagnostics and token counters are observations, not successful execution or independent acceptance. Worker exit classification never returns an accepted state. No command execution or arbitrary process adoption is added to the reusable evidence crate.
 

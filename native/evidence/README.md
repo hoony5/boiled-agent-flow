@@ -164,9 +164,9 @@ Round usage preserves nonnegative integer observations including counts above th
 - The v1 SQLite schema, source offsets, chunk IDs, source hashes and evidence semantics are retained. The native index can read the existing v1 index, and the previous reader can read the native index, within the verified migration cases.
 - Rust consumers use the library directly or C ABI v1. Host orchestration remains outside the public kernel.
 - Retrieval checks original source SHA and literal byte spans. A query reuses verified source bytes only within that query. Root and link checks are cooperative local file safeguards, not an adversarial OS sandbox or proof of independent acceptance.
-- Do not load an untrusted native library, index or rubric; apply host path authorization and data retention. Dependency sources retain their respective licenses; `Cargo.lock` pins the build. Windows x64 has been exercised; other platforms are not yet verified.
+- Do not load an untrusted native library, index or rubric; apply host path authorization and data retention. Dependency sources retain their respective licenses; `Cargo.lock` pins the build. The native suites have passed on Windows x64, Linux and macOS ARM64; see [verification](../../docs/native-v0220-dispatch-verification.md).
 
-Use paired_compare with a trusted manifest pin. The paired fixture is synthetic; complete pairs, unknown usage and report/output disagreements retain their existing meaning. The compatibility helper compare_frozen requires a matching pinned suite.json; use compare for arbitrary manifest filenames. Index rebuilding refuses unrelated files and uses no-clobber publication for new destinations.
+Use `paired_compare` (JSON), `paired::compare` (Rust), or `compare --suite FILE --suite-sha256 HEX` (CLI) with a trusted manifest pin. The paired fixture is synthetic; complete pairs, unknown usage and report/output disagreements retain their existing meaning. Index rebuilding refuses unrelated files and uses no-clobber publication for new destinations.
 
 See [Evidence migration](../../docs/evidence-rust-migration.md) and [paired migration](../../docs/paired-rust-migration.md).
 

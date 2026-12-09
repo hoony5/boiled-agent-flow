@@ -92,7 +92,7 @@ See the [architecture](ARCHITECTURE.md#target-control-plane-ballistic) for the d
 
 ## Public scope (v0.22.0)
 
-v0.21.0 adds exact dispatch fast paths for unique-path DAGs, lower-copy artifact snapshots, empirical interval candidates evaluated against held-out observations, and hardened SSE terminal handling. General DAG dispatch still counts distinct descendants exactly. These are provider-independent computations and verification primitives, not execution authorization or demonstrated model quality. See [release verification and measurement](docs/native-v0210-verification.md).
+The public native foundation includes indexed DAG dispatch, lower-copy artifact snapshots, empirical interval candidates evaluated against held-out observations, and hardened SSE terminal handling. General DAG dispatch counts distinct descendants exactly. These are provider-independent computations and verification primitives, not execution authorization or demonstrated model quality. See [current three-platform verification](docs/native-v0220-dispatch-verification.md).
 
 This is an offline, provider-independent foundation extracted from the existing Agent Flow implementation. It is not the full orchestration shell, a model runtime or an autonomous coding agent. The default offline cores do not launch models, execute worker commands, or install hooks. A separately built optional Windows process library can execute an explicitly caller-approved command; it is not an agent runtime or authorization boundary.
 
@@ -170,60 +170,8 @@ cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --examp
 cargo run --release --locked --manifest-path native/ballistic/Cargo.toml --example workload -- --ranked
 ~~~
 
-See [migration verification](docs/native-v0220-verification.md). Removal of Python imports and console scripts is an intentional source-API break. Earlier implementations and measurements remain at [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0). The private host is outside this migration.
+See [migration verification](docs/native-v0220-verification.md) and [current three-platform verification](docs/native-v0220-dispatch-verification.md). Removal of Python imports and console scripts is an intentional source-API break. Earlier implementations and measurements remain at [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0). The private host is outside this migration. See [historical integration records](ARCHITECTURE.md#native-evidence-and-qa-v060) and [changelog](CHANGELOG.md) for earlier stages; they do not define current runtime dependencies.
 
 ## License
 
 [MIT](LICENSE) · BOILED / hoony5. Third-party rights remain applicable.
-
-## Native execution contracts
-
-[Runtime contracts skill](skills/runtime-contracts/SKILL.md) covers DAG validation, cooperative fencing, byte-pinned journal verification/folding, and pure lifecycle transitions. These primitives do not authorize execution, write the journal, acquire a host lock or approve a task. See [migration and measurements](docs/runtime-rust-migration.md).
-
-## Native skill ranking and progress projection
-
-The native evidence CLI accepts the host-parameterized skill_rank and progress operations. It never loads an internal job catalog or infers authorization. The private host keeps candidate acquisition, source admission, role routing, independent QA and actual execution. See [the API](native/evidence/README.md) and [migration evidence](docs/projection-rust-migration.md).
-
-## Native journal storage and writer locks
-
-The native library retains file identity and ownership checks, byte-preserving publication, the existing journal format and the host recovery protocol. OS locks are held by the same ABI process, not a standalone CLI invocation. The caller authorizes paths and side effects and holds the lock across the complete transaction. [API](native/evidence/README.md) ? [Migration evidence](docs/io-rust-migration.md).
-
-## Native JSON and provider policy
-
-The native evidence crate validates owned JSON and replays complete bounded journal segments using the legacy canonical-byte contract. Provider guards take the host-approved provider catalog and verified reservations; they do not invoke a provider or grant execution authority. See [API](native/evidence/README.md) and [differential validation and measurements](docs/json-policy-rust-migration.md).
-
-## Native provider response and attempt guards
-
-Provider-result checks and decimal cost estimation are reusable offline operations. The host supplies the approved model, tool, path and tariff and owns actual authorization, secure artifact writes, streaming, credential handling, and transport. Large artifact content is not duplicated across the ABI just to validate its scope. See [API](native/evidence/README.md) and [migration measurements](docs/provider-rust-migration.md).
-
-## Native SSE and round receipts
-
-The caller supplies stream bytes and clock observations synchronously. Rust parses frames and summarizes operations without retaining raw deltas in the summary, and returns the final response for host-side validation. Round usage and cost aggregation share one native path; historical cost receipts can be processed in bounded batches. Actual HTTP transport, credentials, execution authority and product acceptance remain host-owned. [API](native/evidence/README.md) ? [Migration measurements](docs/sse-round-rust-migration.md).
-
-## Optional native HTTP/SSE transport
-
-See [transport API and trust boundaries](native/transport/README.md) and [local migration measurements](docs/http-rust-migration.md). The network crate is not linked into the offline evidence or Ballistic libraries. Its production entry point performs an actual HTTPS request only when explicitly invoked by an authorized caller. The fixture entry point is restricted to loopback and a dummy credential. No model execution or billing is required to run the tests.
-
-## Native streaming provider routes (v0.15.0)
-
-The optional network crate now also exposes scoped streaming HTTP response handles for Batch upload/create/retrieve/cancel/download/probe and stored-response recovery. The private host uses these for Batch, Responses probes, smoke checks and Astra/Solo. The caller retains approval, credential sourcing, error-body handling, file bounds, early response-ID observations and GET-only recovery policy. [Contract](native/transport/README.md) | [Validation](docs/http-stream-rust-migration.md).
-
-## Additional native Responses routes (v0.16.0)
-
-The fixed-origin Rust HTTP layer also handles input-token counting and the existing contract/review/build/shared-memory/five-layer Responses request adapters. Host-side payload policy, quota checks, response validation and error classification remain unchanged. Administrative invoice and online authentication endpoints are intentionally excluded: their authority and URL contracts require separate verification. [Validation](docs/remaining-http-rust-migration.md).
-
-## Native authority transport and scheduling guards (v0.17.0)
-
-The optional transport exposes separate read-only admin and AuthServer entry points, not additional general Responses routes. Admin GET requests are scoped to the fixed OpenAI origin and exact path/query vocabulary. AuthServer requests require a caller-supplied trusted URL pin and verified TLS, or explicitly enabled loopback HTTP with a nonzero port. The host retains real authority, session/tenant matching and exact Decimal cost aggregation. Native delegation dependency partitioning and verification-phase scheduling guards preserve external evidence and deferred acceptance boundaries. [Validation](docs/authority-schedule-rust-migration.md).
-
-## Native dispatch and worker observation (v0.18.0)
-
-The evidence kernel calculates exact distinct descendant priority and actor occupancy, evaluates the existing host-supplied retry/upgrade model ladder, and combines worker log diagnostics, observed usage and byte-exact SHA. Large raw logs use a synchronous borrowed-byte ABI instead of JSON re-encoding. Actual worker spawning, process-tree ownership, termination proof, authorization, journal mutations and independent acceptance remain host-owned. [Migration evidence and measurements](docs/orchestration-rust-migration.md).
-
-## Optional Windows process lifecycle (v0.19.0)
-
-The separate native process library creates a suspended executable with Windows Job membership at creation, restricted standard-handle inheritance and explicit resume. The private host uses it for Relay Guardian and mini-QA/CI containment. Existing authorization, cost reservation, durable prelaunch arm receipt, restart policy and independent acceptance remain host-owned. No PID adoption or new live model route is added. BAT/CMD compatibility uses the existing Python gated entry inside the Job. POSIX and other worker process adapters remain in the host. [API](native/process/README.md) | [Local validation and timing](docs/process-rust-migration.md).
-
-## Native managed worker lifecycle (v0.20.0)
-
-Windows managed fixture workers and provider fixture subprocesses now use the native Job process library. Host-supplied restricted environment variables and raw prompt bytes are retained; normal exit and explicit stop drain the Job, confirm root exit, and wait for member handles captured before termination. The process ABI is now 2: old DLLs are rejected rather than silently ignoring the new environment/stdin fields. General Popen compatibility, POSIX and actual model execution authority remain outside this change. [Validation and local timings](docs/native-worker-rust-migration.md).

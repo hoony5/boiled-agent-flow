@@ -1,5 +1,7 @@
 # v0.21.0 native verification and measurement
 
+Historical evidence for [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0). Current Rust-only instructions and results are in [v0.22.0 migration](native-v0220-verification.md) and [three-platform verification](native-v0220-dispatch-verification.md).
+
 ## Verification scope
 
 All four native crates were rebuilt in release mode with locked dependencies on Windows, Linux (offline Docker), and macOS ARM64. Python regression tests used the respective rebuilt libraries. Process lifecycle operations remain Windows-only; non-Windows builds do not imply native process lifecycle support. No live provider calls were made.
@@ -37,16 +39,8 @@ Raw measurements: [six scenarios](native-v0210-measurement.json), [joined-DAG re
 
 ## Historical reproduction (v0.21.0)
 
-Check out [v0.21.0](https://github.com/hoony5/boiled-agent-flow/tree/v0.21.0) first. These historical commands do not apply to the Rust-only public v0.22.0 source tree.
-
-Build both source revisions in release mode. Prepare the baseline directory with its `src/` and the four release native libraries at its root. From the candidate repository, run:
-
-```sh
-python examples/native_comparison.py --baseline /path/to/baseline --out measurement.json
-```
-
-Run `cargo test --locked --release --manifest-path native/<crate>/Cargo.toml` and `cargo build --locked --release --manifest-path native/<crate>/Cargo.toml` for `ballistic`, `evidence`, `transport`, and `process`. Run `python -m unittest discover -s tests -q` with the repository `src/` on `PYTHONPATH`. Set `PROPTEST_CASES=1024` for the extended property run.
+Use the original [tagged reproduction instructions](https://github.com/hoony5/boiled-agent-flow/blob/v0.21.0/docs/native-v0210-verification.md) and its source tree to reproduce this historical measurement. The removed interpreter examples are not part of current builds.
 
 ## Boundaries
 
-Python CLI and host-facing compatibility interfaces are deliberately preserved. Only the measured native computational and transfer paths were changed; a wholesale language rewrite was not warranted. Linux Rust 1.100 emits existing `AtomicU64::fetch_update` deprecation warnings; retaining the calls preserves the declared older compiler compatibility. The release verifies local/offline behavior, not real-provider latency, service throughput, or non-Windows process containment.
+At v0.21.0 the interpreter compatibility interfaces were still retained; the public interfaces were subsequently removed in v0.22.0. Linux Rust 1.100 emits existing `AtomicU64::fetch_update` deprecation warnings; retaining the calls preserves the declared older compiler compatibility. This historical verification concerns local/offline behavior, not real-provider latency, service throughput, or non-Windows process containment.
