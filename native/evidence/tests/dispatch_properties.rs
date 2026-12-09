@@ -145,3 +145,47 @@ fn long_sparse_tail_reuses_descendants_after_a_diamond() {
         json!(expected)
     );
 }
+
+#[test]
+fn interleaved_components_and_shared_sink_keep_exact_priority() {
+    // Each lane contains 2833 diamonds with a final join. Joining only
+    // their sinks makes the graph weakly connected but leaves the two
+    // descendant sets interleaved in topological ID order.
+    let m = 8500;
+    let n = 2 * m;
+    let mut edges = Vec::new();
+    for i in 1..m {
+        let ps = match i % 3 {
+            0 => vec![i - 1, i - 2, i - 3],
+            1 => vec![i - 1],
+            _ => vec![i - 2],
+        };
+        for lane in 0..2 {
+            edges.extend(ps.iter().map(|&p| (2 * p + lane, 2 * i + lane)));
+        }
+    }
+    for joined in [false, true] {
+        let mut input = edges.clone();
+        if joined {
+            input.extend([(n - 2, n), (n - 1, n)]);
+        }
+        let total = n + usize::from(joined);
+        // Closed-form counts from the diamond construction, independent
+        // of the production traversal or bitset representation.
+        let count = |v: usize| {
+            if v == n {
+                0
+            } else {
+                let i = v / 2;
+                m - i - 1 - usize::from(i % 3 == 1) + usize::from(joined)
+            }
+        };
+        let mut expected: Vec<_> = (0..total).collect();
+        expected.sort_unstable_by_key(|&v| (std::cmp::Reverse(count(v)), v));
+        let expected: Vec<_> = expected.into_iter().map(|i| format!("t{i:05}")).collect();
+        assert_eq!(
+            dispatch::priority(&graph(total, &input)).unwrap(),
+            json!(expected)
+        );
+    }
+}

@@ -48,6 +48,34 @@ fn graph(n: usize, shape: &str) -> Value {
         })
         .collect::<BTreeMap<_, _>>())
 }
+fn interleaved(n: usize, joined: bool) -> Value {
+    let mut tasks = BTreeMap::new();
+    for i in 0..n / 2 {
+        let parents = if i == 0 {
+            vec![]
+        } else if i % 3 == 0 {
+            vec![i - 1, i - 2, i - 3]
+        } else if i % 3 == 1 {
+            vec![i - 1]
+        } else {
+            vec![i - 2]
+        };
+        for lane in 0..2 {
+            tasks.insert(
+                format!("t{:05}", 2 * i + lane),
+                json!({"depends_on":
+                parents.iter().map(|p|format!("t{:05}",2*p+lane)).collect::<Vec<_>>() }),
+            );
+        }
+    }
+    if joined {
+        tasks.insert(
+            format!("t{n:05}"),
+            json!({"depends_on":[format!("t{:05}",n-2),format!("t{:05}",n-1)]}),
+        );
+    }
+    json!(tasks)
+}
 fn call(exe: &Path, raw: &[u8]) -> (Value, f64) {
     let began = Instant::now();
     let mut child = Command::new(exe)
@@ -171,6 +199,37 @@ fn followup(exes: &[&Path]) -> Value {
 }
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--blocked" {
+        let before = Path::new(&args[1]);
+        let after = Path::new(&args[2]);
+        let mut results = serde_json::Map::new();
+        for (name, tasks) in [
+            ("disconnected_diamonds_18000", interleaved(18000, false)),
+            ("connected_diamonds_18001", interleaved(18000, true)),
+            ("repeated_diamonds_18000", graph(18000, "diamond")),
+            ("dense_diamonds_3000", graph(3000, "diamond")),
+            ("chain_12000", graph(12000, "chain")),
+        ] {
+            results.insert(
+                name.into(),
+                compare(
+                    before,
+                    after,
+                    &json!({"op":"dispatch_priority","tasks":tasks}),
+                    7,
+                ),
+            );
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(
+                &json!({"kind":"component_blocked_cli_comparison","cases":results,
+            "warmups_per_arm":2,"samples_per_arm":7,"model_calls":0})
+            )
+            .unwrap()
+        );
+        return;
+    }
     if args.len() == 3 && args[0] == "--poteto" {
         let before = Path::new(&args[1]);
         let after = Path::new(&args[2]);

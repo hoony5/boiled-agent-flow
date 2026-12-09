@@ -3,9 +3,11 @@ use crate::{common::*, graph};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+const BITSET_WORD_LIMIT: usize = 4_194_304;
+
 // A topological reverse traversal computes exact distinct descendants.
-// Dense bitsets are used within a bounded working-set budget; sparse DFS
-// keeps the same result for larger graphs without a quadratic allocation.
+// Reachability never crosses a weakly connected component. Large components
+// use a bounded sparse attempt, then disjoint blocks of target vertices.
 pub fn priority(tasks: &Value) -> Result<Value> {
     let graph::Graph {
         names,
@@ -31,20 +33,11 @@ pub fn priority(tasks: &Value) -> Result<Value> {
             children[j].push(i);
         }
     }
-    let words = n.div_ceil(64);
-    // Unique-path forests and functional successor graphs need no bitsets
-    // or per-node DFS: each child's reachable set is disjoint at its parent.
     let counts =
         if parents.iter().all(|ds| ds.len() <= 1) || children.iter().all(|ds| ds.len() <= 1) {
-            let mut counts = vec![0; n];
-            for &i in order.iter().rev() {
-                counts[i] = children[i].iter().map(|&j| 1 + counts[j]).sum();
-            }
-            counts
-        } else if n.checked_mul(words).is_some_and(|v| v <= 4_194_304) {
-            dense(&children, &order, words)
+            linear_counts(&children, &order)
         } else {
-            sparse(&children, &order)
+            component_counts(&children, &parents, &order, BITSET_WORD_LIMIT)
         };
     let mut order: Vec<_> = (0..n).collect();
     order.sort_unstable_by(|&a, &b| {
@@ -57,37 +50,160 @@ pub fn priority(tasks: &Value) -> Result<Value> {
         .map(|i| names[i])
         .collect::<Vec<_>>()))
 }
-fn dense(children: &[Vec<usize>], order: &[usize], words: usize) -> Vec<usize> {
-    let n = children.len();
-    let mut bits = vec![0u64; n * words];
-    let mut counts = vec![0; n];
+fn linear_counts(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
+    let mut counts = vec![0; children.len()];
     for &i in order.iter().rev() {
-        for &j in &children[i] {
-            // If this child is already reachable through a previous child,
-            // its complete descendant set has already been included.
-            if bits[i * words + j / 64] & (1u64 << (j % 64)) != 0 {
-                continue;
-            }
-            let (row, child) = if i < j {
-                let (left, right) = bits.split_at_mut(j * words);
-                (&mut left[i * words..(i + 1) * words], &right[..words])
-            } else {
-                let (left, right) = bits.split_at_mut(i * words);
-                (&mut right[..words], &left[j * words..(j + 1) * words])
-            };
-            row[j / 64] |= 1u64 << (j % 64);
-            for (dst, src) in row.iter_mut().zip(child) {
-                *dst |= *src;
-            }
-        }
-        counts[i] = bits[i * words..(i + 1) * words]
-            .iter()
-            .map(|x| x.count_ones() as usize)
-            .sum();
+        counts[i] = children[i].iter().map(|&j| 1 + counts[j]).sum();
     }
     counts
 }
-fn sparse(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
+
+fn component_counts(
+    children: &[Vec<usize>],
+    parents: &[Vec<usize>],
+    order: &[usize],
+    budget: usize,
+) -> Vec<usize> {
+    let n = children.len();
+    let mut component = vec![usize::MAX; n];
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut stack = Vec::new();
+    for &root in order {
+        if component[root] != usize::MAX || (parents[root].is_empty() && children[root].is_empty())
+        {
+            continue;
+        }
+        let id = groups.len();
+        let mut size = 0;
+        component[root] = id;
+        stack.push(root);
+        while let Some(i) = stack.pop() {
+            size += 1;
+            for &j in parents[i].iter().chain(&children[i]) {
+                if component[j] == usize::MAX {
+                    component[j] = id;
+                    stack.push(j);
+                }
+            }
+        }
+        if size == n {
+            return connected_counts(children, order, budget);
+        }
+        groups.push(Vec::with_capacity(size));
+    }
+    for &i in order {
+        if component[i] != usize::MAX {
+            groups[component[i]].push(i);
+        }
+    }
+    let mut counts = vec![0; n];
+    let mut local = vec![0; n];
+    for nodes in groups {
+        if nodes.iter().all(|&i| parents[i].len() <= 1)
+            || nodes.iter().all(|&i| children[i].len() <= 1)
+        {
+            for &i in nodes.iter().rev() {
+                counts[i] = children[i].iter().map(|&j| 1 + counts[j]).sum();
+            }
+            continue;
+        }
+        // Compact component-local indices are also in topological order.
+        for (index, &i) in nodes.iter().enumerate() {
+            local[i] = index;
+        }
+        let edges: Vec<Vec<usize>> = nodes
+            .iter()
+            .map(|&i| children[i].iter().map(|&j| local[j]).collect())
+            .collect();
+        let topology: Vec<_> = (0..nodes.len()).collect();
+        for (i, count) in nodes
+            .into_iter()
+            .zip(connected_counts(&edges, &topology, budget))
+        {
+            counts[i] = count;
+        }
+    }
+    counts
+}
+
+fn connected_counts(children: &[Vec<usize>], order: &[usize], budget: usize) -> Vec<usize> {
+    let n = children.len();
+    if n == 0 {
+        return vec![];
+    }
+    let words = n.div_ceil(64);
+    let width = budget / n;
+    if width >= words && words <= 16 {
+        return bitsets(children, order, words);
+    }
+    // A cheap exact sparse attempt keeps the proven suffix fast path. Bound
+    // its traversal work, not the resulting descendant counts.
+    let work = children
+        .iter()
+        .fold(n, |sum, ds| sum.saturating_add(ds.len()))
+        .saturating_mul(8);
+    if width > 0 {
+        if let Some(counts) = sparse(children, order, Some(work)) {
+            return counts;
+        }
+        // Keep the dense case when it fits, otherwise use at most 4096
+        // target bits per row. Both paths respect the word budget.
+        return bitsets(
+            children,
+            order,
+            if width >= words { words } else { width.min(64) },
+        );
+    }
+    // One word per vertex cannot fit. Retain the exact linear-space fallback
+    // for direct Rust callers outside the bounded CLI request size.
+    sparse(children, order, None).expect("unlimited traversal")
+}
+
+// Each block represents disjoint target IDs. A row contains only reachable
+// targets in the current block, never the source vertex itself. Summing
+// popcounts therefore counts distinct descendants exactly.
+fn bitsets(children: &[Vec<usize>], order: &[usize], width: usize) -> Vec<usize> {
+    let n = children.len();
+    let total = n.div_ceil(64);
+    let mut counts = vec![0; n];
+    let mut bits = vec![0u64; n * width];
+    for first in (0..total).step_by(width) {
+        let words = width.min(total - first);
+        let bits = &mut bits[..n * words];
+        if first != 0 {
+            bits.fill(0);
+        }
+        for &i in order.iter().rev() {
+            for &j in &children[i] {
+                let word = (j / 64).wrapping_sub(first);
+                let mask = 1u64 << (j % 64);
+                if word < words && bits[i * words + word] & mask != 0 {
+                    continue;
+                }
+                let (row, child) = if i < j {
+                    let (left, right) = bits.split_at_mut(j * words);
+                    (&mut left[i * words..(i + 1) * words], &right[..words])
+                } else {
+                    let (left, right) = bits.split_at_mut(i * words);
+                    (&mut right[..words], &left[j * words..(j + 1) * words])
+                };
+                if word < words {
+                    row[word] |= mask;
+                }
+                for (dst, src) in row.iter_mut().zip(child) {
+                    *dst |= *src;
+                }
+            }
+            counts[i] += bits[i * words..(i + 1) * words]
+                .iter()
+                .map(|x| x.count_ones() as usize)
+                .sum::<usize>();
+        }
+    }
+    counts
+}
+
+fn sparse(children: &[Vec<usize>], order: &[usize], mut work: Option<usize>) -> Option<Vec<usize>> {
     let mut counts = vec![0usize; children.len()];
     let mut rank = vec![0usize; children.len()];
     for (position, &node) in order.iter().enumerate() {
@@ -126,6 +242,9 @@ fn sparse(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
                 }
                 let mut count = end + 1 - cut;
                 while let Some(j) = stack.pop() {
+                    if let Some(left) = &mut work {
+                        *left = left.checked_sub(1 + children[j].len())?;
+                    }
                     count += 1;
                     for &child in &children[j] {
                         if rank[child] < cut && marks[child] != mark {
@@ -138,7 +257,7 @@ fn sparse(children: &[Vec<usize>], order: &[usize]) -> Vec<usize> {
             }
         };
     }
-    counts
+    Some(counts)
 }
 
 #[cfg(test)]
@@ -172,7 +291,13 @@ mod sparse_properties {
                 }
             }
             let oracle: Vec<_> = reach.iter().map(|row|row.iter().filter(|&&x|x).count()).collect();
-            prop_assert_eq!(sparse(&children,&order),oracle);
+            prop_assert_eq!(&sparse(&children,&order,None).unwrap(),&oracle);
+            prop_assert_eq!(&bitsets(&children,&order,1),&oracle);
+            let mut parents = vec![vec![];n];
+            for (i,ds) in children.iter().enumerate() {
+                for &j in ds { parents[j].push(i); }
+            }
+            prop_assert_eq!(component_counts(&children,&parents,&order,n),oracle);
         }
     }
 
@@ -190,15 +315,89 @@ mod sparse_properties {
             vec![],
         ];
         assert_eq!(
-            sparse(&children, &[0, 1, 2, 3, 4, 5, 6]),
+            sparse(&children, &[0, 1, 2, 3, 4, 5, 6], None).unwrap(),
             vec![4, 2, 0, 2, 1, 0, 0]
         );
         // Reorder disconnected vertices beyond the maximum reachable rank;
         // the proven suffix now stops at the last reachable vertex.
         assert_eq!(
-            sparse(&children, &[0, 1, 3, 4, 6, 2, 5]),
+            sparse(&children, &[0, 1, 3, 4, 6, 2, 5], None).unwrap(),
             vec![4, 2, 0, 2, 1, 0, 0]
         );
+    }
+
+    // Independent per-source traversal, deliberately not using bitsets,
+    // rank intervals, components or accumulated successor counts.
+    fn dfs_oracle(children: &[Vec<usize>]) -> Vec<usize> {
+        (0..children.len())
+            .map(|root| {
+                let mut seen = BTreeSet::new();
+                let mut pending = children[root].clone();
+                while let Some(i) = pending.pop() {
+                    if seen.insert(i) {
+                        pending.extend(&children[i]);
+                    }
+                }
+                seen.len()
+            })
+            .collect()
+    }
+
+    proptest! {
+        #[test]
+        fn disjoint_target_blocks_match_independent_traversal(
+            n in 65usize..150,
+            links in prop::collection::vec((0usize..150,0usize..150), 0..600),
+            labels in prop::collection::vec(any::<u32>(),150)
+        ) {
+            let mut order:Vec<_>=(0..n).collect();
+            order.sort_by_key(|&i|(labels[i],i));
+            let mut children=vec![vec![];n];
+            let mut parents=vec![vec![];n];
+            for (a,b) in links {
+                let (a,b)=(a%n,b%n);
+                if a<b && !children[order[a]].contains(&order[b]) {
+                    children[order[a]].push(order[b]);
+                    parents[order[b]].push(order[a]);
+                }
+            }
+            let oracle=dfs_oracle(&children);
+            for width in [1,2,n.div_ceil(64)] {
+                prop_assert_eq!(&bitsets(&children,&order,width),&oracle);
+            }
+            prop_assert_eq!(component_counts(&children,&parents,&order,n),oracle);
+        }
+    }
+
+    #[test]
+    fn exhausted_sparse_work_uses_exact_bounded_blocks() {
+        let n = 300;
+        let mut children = vec![vec![]; n];
+        // Interleaved diamond chains share a sink but otherwise cannot
+        // reach one another. Contiguous suffix reuse cannot cover them.
+        for i in 1..(n - 1) / 2 {
+            let ps = if i % 3 == 0 {
+                vec![i - 1, i - 2, i - 3]
+            } else if i % 3 == 1 {
+                vec![i - 1]
+            } else {
+                vec![i - 2]
+            };
+            for lane in 0..2 {
+                for &p in &ps {
+                    children[2 * p + lane].push(2 * i + lane);
+                }
+            }
+        }
+        for lane in 0..2 {
+            children[2 * ((n - 1) / 2 - 1) + lane].push(n - 1);
+        }
+        let order: Vec<_> = (0..n).collect();
+        let oracle = dfs_oracle(&children);
+        let work = 8 * (n + children.iter().map(Vec::len).sum::<usize>());
+        assert!(sparse(&children, &order, Some(work)).is_none());
+        assert_eq!(connected_counts(&children, &order, n), oracle);
+        assert_eq!(connected_counts(&children, &order, n - 1), oracle);
     }
 }
 pub fn occupancy(rows: &[Value], actors: &[String]) -> Result<Value> {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Partition general dispatch DAGs into weakly connected components; preserve exact sparse suffix reuse with bounded traversal work, then compute distinct descendants with disjoint, memory-bounded bitset blocks when required.
+
 - Reuse a proven contiguous reachable suffix in large sparse DAGs, preserving exact traversal for the uncovered prefix. Avoid a second map lookup when rejecting duplicate JSON keys.
 
 - Reject duplicate decoded JSON keys at the native request, journal record, fencing, owned-file/lock, and pinned QA/paired evidence boundaries. Reuse one internal JSON parser across the independently built cores without adding external dependencies or changing their ABI versions.

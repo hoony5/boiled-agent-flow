@@ -1,0 +1,656 @@
+{
+    "baseline":  "df166527d2ac1e29873abeac1972c9a230b17935",
+    "platform":  "Windows-11-10.0.26300-SP0",
+    "rustc":  "rustc 1.94.1 (e408947bf 2026-03-25)",
+    "baseline_sha256":  "921251699052f7db334891cb40b68a1265211f9f6cdba683d1c1b62cf4160a29",
+    "candidate_sha256":  "bbf06f5e0b3508dcd0c9a4c158984ae0b5910a5264f6804d0050d55aa3e8d483",
+    "warmups_per_arm":  2,
+    "samples_per_arm":  7,
+    "measurement":  "CLI wall time and GetProcessMemoryInfo PeakWorkingSetSize/PeakPagefileUsage on retained process handle; p95 nearest rank; shared host, concurrent builds may affect timing",
+    "cases":  {
+                  "disconnected_diamonds_18000":  {
+                                                      "before":  {
+                                                                     "p50_ms":  449.8821,
+                                                                     "p95_ms":  915.2129,
+                                                                     "peak_working_set_median_bytes":  28012544,
+                                                                     "peak_working_set_max_bytes":  28053504,
+                                                                     "peak_commit_median_bytes":  23924736,
+                                                                     "samples":  [
+                                                                                     {
+                                                                                         "ms":  915.2129,
+                                                                                         "peak_working_set_bytes":  28012544,
+                                                                                         "peak_commit_bytes":  23912448
+                                                                                     },
+                                                                                     {
+                                                                                         "ms":  564.4239,
+                                                                                         "peak_working_set_bytes":  27996160,
+                                                                                         "peak_commit_bytes":  23924736
+                                                                                     },
+                                                                                     {
+                                                                                         "ms":  474.7775,
+                                                                                         "peak_working_set_bytes":  28008448,
+                                                                                         "peak_commit_bytes":  23912448
+                                                                                     },
+                                                                                     {
+                                                                                         "ms":  449.8821,
+                                                                                         "peak_working_set_bytes":  28008448,
+                                                                                         "peak_commit_bytes":  23904256
+                                                                                     },
+                                                                                     {
+                                                                                         "ms":  448.6723,
+                                                                                         "peak_working_set_bytes":  28028928,
+                                                                                         "peak_commit_bytes":  23932928
+                                                                                     },
+                                                                                     {
+                                                                                         "ms":  431.681,
+                                                                                         "peak_working_set_bytes":  28045312,
+                                                                                         "peak_commit_bytes":  23941120
+                                                                                     },
+                                                                                     {
+                                                                                         "ms":  408.8111,
+                                                                                         "peak_working_set_bytes":  28053504,
+                                                                                         "peak_commit_bytes":  23945216
+                                                                                     }
+                                                                                 ]
+                                                                 },
+                                                      "after":  {
+                                                                    "p50_ms":  145.2683,
+                                                                    "p95_ms":  198.7056,
+                                                                    "peak_working_set_median_bytes":  28323840,
+                                                                    "peak_working_set_max_bytes":  28348416,
+                                                                    "peak_commit_median_bytes":  24588288,
+                                                                    "samples":  [
+                                                                                    {
+                                                                                        "ms":  198.7056,
+                                                                                        "peak_working_set_bytes":  28311552,
+                                                                                        "peak_commit_bytes":  24576000
+                                                                                    },
+                                                                                    {
+                                                                                        "ms":  147.3156,
+                                                                                        "peak_working_set_bytes":  28295168,
+                                                                                        "peak_commit_bytes":  24580096
+                                                                                    },
+                                                                                    {
+                                                                                        "ms":  145.4452,
+                                                                                        "peak_working_set_bytes":  28323840,
+                                                                                        "peak_commit_bytes":  24588288
+                                                                                    },
+                                                                                    {
+                                                                                        "ms":  118.024,
+                                                                                        "peak_working_set_bytes":  28307456,
+                                                                                        "peak_commit_bytes":  24580096
+                                                                                    },
+                                                                                    {
+                                                                                        "ms":  111.3974,
+                                                                                        "peak_working_set_bytes":  28340224,
+                                                                                        "peak_commit_bytes":  24612864
+                                                                                    },
+                                                                                    {
+                                                                                        "ms":  102.4106,
+                                                                                        "peak_working_set_bytes":  28336128,
+                                                                                        "peak_commit_bytes":  24608768
+                                                                                    },
+                                                                                    {
+                                                                                        "ms":  145.2683,
+                                                                                        "peak_working_set_bytes":  28348416,
+                                                                                        "peak_commit_bytes":  24608768
+                                                                                    }
+                                                                                ]
+                                                                },
+                                                      "speedup_p50":  3.096904830579004,
+                                                      "result_sha256":  "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db"
+                                                  },
+                  "connected_diamonds_18001":  {
+                                                   "before":  {
+                                                                  "p50_ms":  394.8831,
+                                                                  "p95_ms":  422.7221,
+                                                                  "peak_working_set_median_bytes":  28061696,
+                                                                  "peak_working_set_max_bytes":  28086272,
+                                                                  "peak_commit_median_bytes":  23941120,
+                                                                  "samples":  [
+                                                                                  {
+                                                                                      "ms":  422.7221,
+                                                                                      "peak_working_set_bytes":  28061696,
+                                                                                      "peak_commit_bytes":  23912448
+                                                                                  },
+                                                                                  {
+                                                                                      "ms":  406.5089,
+                                                                                      "peak_working_set_bytes":  28045312,
+                                                                                      "peak_commit_bytes":  23945216
+                                                                                  },
+                                                                                  {
+                                                                                      "ms":  379.8522,
+                                                                                      "peak_working_set_bytes":  28049408,
+                                                                                      "peak_commit_bytes":  23937024
+                                                                                  },
+                                                                                  {
+                                                                                      "ms":  374.5769,
+                                                                                      "peak_working_set_bytes":  28086272,
+                                                                                      "peak_commit_bytes":  23941120
+                                                                                  },
+                                                                                  {
+                                                                                      "ms":  374.5218,
+                                                                                      "peak_working_set_bytes":  28061696,
+                                                                                      "peak_commit_bytes":  23945216
+                                                                                  },
+                                                                                  {
+                                                                                      "ms":  395.7054,
+                                                                                      "peak_working_set_bytes":  28069888,
+                                                                                      "peak_commit_bytes":  23941120
+                                                                                  },
+                                                                                  {
+                                                                                      "ms":  394.8831,
+                                                                                      "peak_working_set_bytes":  28069888,
+                                                                                      "peak_commit_bytes":  23937024
+                                                                                  }
+                                                                              ]
+                                                              },
+                                                   "after":  {
+                                                                 "p50_ms":  121.5169,
+                                                                 "p95_ms":  138.9606,
+                                                                 "peak_working_set_median_bytes":  36859904,
+                                                                 "peak_working_set_max_bytes":  36921344,
+                                                                 "peak_commit_median_bytes":  32845824,
+                                                                 "samples":  [
+                                                                                 {
+                                                                                     "ms":  138.8019,
+                                                                                     "peak_working_set_bytes":  36921344,
+                                                                                     "peak_commit_bytes":  32882688
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  138.9606,
+                                                                                     "peak_working_set_bytes":  36859904,
+                                                                                     "peak_commit_bytes":  32804864
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  115.0386,
+                                                                                     "peak_working_set_bytes":  36843520,
+                                                                                     "peak_commit_bytes":  32817152
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  123.4652,
+                                                                                     "peak_working_set_bytes":  36843520,
+                                                                                     "peak_commit_bytes":  32821248
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  108.2156,
+                                                                                     "peak_working_set_bytes":  36859904,
+                                                                                     "peak_commit_bytes":  32849920
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  121.5169,
+                                                                                     "peak_working_set_bytes":  36884480,
+                                                                                     "peak_commit_bytes":  32845824
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  115.8795,
+                                                                                     "peak_working_set_bytes":  36909056,
+                                                                                     "peak_commit_bytes":  32849920
+                                                                                 }
+                                                                             ]
+                                                             },
+                                                   "speedup_p50":  3.2496146626518616,
+                                                   "result_sha256":  "a5ca0fa1bd3668d5e8efbbc225e70571e02140cbfc621d0aa04aa7d3ab146765"
+                                               },
+                  "repeated_diamonds_18000":  {
+                                                  "before":  {
+                                                                 "p50_ms":  89.0056,
+                                                                 "p95_ms":  123.4724,
+                                                                 "peak_working_set_median_bytes":  28024832,
+                                                                 "peak_working_set_max_bytes":  28069888,
+                                                                 "peak_commit_median_bytes":  23961600,
+                                                                 "samples":  [
+                                                                                 {
+                                                                                     "ms":  81.3495,
+                                                                                     "peak_working_set_bytes":  28045312,
+                                                                                     "peak_commit_bytes":  23969792
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  122.3085,
+                                                                                     "peak_working_set_bytes":  28020736,
+                                                                                     "peak_commit_bytes":  23965696
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  100.1296,
+                                                                                     "peak_working_set_bytes":  28024832,
+                                                                                     "peak_commit_bytes":  23937024
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  89.0056,
+                                                                                     "peak_working_set_bytes":  28069888,
+                                                                                     "peak_commit_bytes":  23961600
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  78.8735,
+                                                                                     "peak_working_set_bytes":  28020736,
+                                                                                     "peak_commit_bytes":  23969792
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  76.2923,
+                                                                                     "peak_working_set_bytes":  28016640,
+                                                                                     "peak_commit_bytes":  23961600
+                                                                                 },
+                                                                                 {
+                                                                                     "ms":  123.4724,
+                                                                                     "peak_working_set_bytes":  28061696,
+                                                                                     "peak_commit_bytes":  23957504
+                                                                                 }
+                                                                             ]
+                                                             },
+                                                  "after":  {
+                                                                "p50_ms":  88.5943,
+                                                                "p95_ms":  148.1539,
+                                                                "peak_working_set_median_bytes":  28266496,
+                                                                "peak_working_set_max_bytes":  28299264,
+                                                                "peak_commit_median_bytes":  24174592,
+                                                                "samples":  [
+                                                                                {
+                                                                                    "ms":  87.2851,
+                                                                                    "peak_working_set_bytes":  28299264,
+                                                                                    "peak_commit_bytes":  24174592
+                                                                                },
+                                                                                {
+                                                                                    "ms":  90.0063,
+                                                                                    "peak_working_set_bytes":  28192768,
+                                                                                    "peak_commit_bytes":  24141824
+                                                                                },
+                                                                                {
+                                                                                    "ms":  90.4147,
+                                                                                    "peak_working_set_bytes":  28282880,
+                                                                                    "peak_commit_bytes":  24174592
+                                                                                },
+                                                                                {
+                                                                                    "ms":  79.0673,
+                                                                                    "peak_working_set_bytes":  28286976,
+                                                                                    "peak_commit_bytes":  24178688
+                                                                                },
+                                                                                {
+                                                                                    "ms":  88.5943,
+                                                                                    "peak_working_set_bytes":  28196864,
+                                                                                    "peak_commit_bytes":  24141824
+                                                                                },
+                                                                                {
+                                                                                    "ms":  87.5253,
+                                                                                    "peak_working_set_bytes":  28266496,
+                                                                                    "peak_commit_bytes":  24182784
+                                                                                },
+                                                                                {
+                                                                                    "ms":  148.1539,
+                                                                                    "peak_working_set_bytes":  28205056,
+                                                                                    "peak_commit_bytes":  24100864
+                                                                                }
+                                                                            ]
+                                                            },
+                                                  "speedup_p50":  1.0046425108613082,
+                                                  "result_sha256":  "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db"
+                                              },
+                  "dense_diamonds_3000":  {
+                                              "before":  {
+                                                             "p50_ms":  58.161,
+                                                             "p95_ms":  65.7396,
+                                                             "peak_working_set_median_bytes":  10227712,
+                                                             "peak_working_set_max_bytes":  10231808,
+                                                             "peak_commit_median_bytes":  5693440,
+                                                             "samples":  [
+                                                                             {
+                                                                                 "ms":  65.7396,
+                                                                                 "peak_working_set_bytes":  10227712,
+                                                                                 "peak_commit_bytes":  5693440
+                                                                             },
+                                                                             {
+                                                                                 "ms":  50.1739,
+                                                                                 "peak_working_set_bytes":  10231808,
+                                                                                 "peak_commit_bytes":  5693440
+                                                                             },
+                                                                             {
+                                                                                 "ms":  63.769,
+                                                                                 "peak_working_set_bytes":  10231808,
+                                                                                 "peak_commit_bytes":  5677056
+                                                                             },
+                                                                             {
+                                                                                 "ms":  62.8358,
+                                                                                 "peak_working_set_bytes":  10223616,
+                                                                                 "peak_commit_bytes":  5709824
+                                                                             },
+                                                                             {
+                                                                                 "ms":  49.8264,
+                                                                                 "peak_working_set_bytes":  10227712,
+                                                                                 "peak_commit_bytes":  5677056
+                                                                             },
+                                                                             {
+                                                                                 "ms":  52.0477,
+                                                                                 "peak_working_set_bytes":  10223616,
+                                                                                 "peak_commit_bytes":  5709824
+                                                                             },
+                                                                             {
+                                                                                 "ms":  58.161,
+                                                                                 "peak_working_set_bytes":  10223616,
+                                                                                 "peak_commit_bytes":  5685248
+                                                                             }
+                                                                         ]
+                                                         },
+                                              "after":  {
+                                                            "p50_ms":  50.1654,
+                                                            "p95_ms":  56.9952,
+                                                            "peak_working_set_median_bytes":  9355264,
+                                                            "peak_working_set_max_bytes":  9396224,
+                                                            "peak_commit_median_bytes":  4808704,
+                                                            "samples":  [
+                                                                            {
+                                                                                "ms":  46.0607,
+                                                                                "peak_working_set_bytes":  9355264,
+                                                                                "peak_commit_bytes":  4808704
+                                                                            },
+                                                                            {
+                                                                                "ms":  39.2135,
+                                                                                "peak_working_set_bytes":  9396224,
+                                                                                "peak_commit_bytes":  4853760
+                                                                            },
+                                                                            {
+                                                                                "ms":  56.9952,
+                                                                                "peak_working_set_bytes":  9355264,
+                                                                                "peak_commit_bytes":  4788224
+                                                                            },
+                                                                            {
+                                                                                "ms":  56.5207,
+                                                                                "peak_working_set_bytes":  9351168,
+                                                                                "peak_commit_bytes":  4780032
+                                                                            },
+                                                                            {
+                                                                                "ms":  50.1654,
+                                                                                "peak_working_set_bytes":  9396224,
+                                                                                "peak_commit_bytes":  4861952
+                                                                            },
+                                                                            {
+                                                                                "ms":  46.2825,
+                                                                                "peak_working_set_bytes":  9355264,
+                                                                                "peak_commit_bytes":  4808704
+                                                                            },
+                                                                            {
+                                                                                "ms":  53.0478,
+                                                                                "peak_working_set_bytes":  9351168,
+                                                                                "peak_commit_bytes":  4800512
+                                                                            }
+                                                                        ]
+                                                        },
+                                              "speedup_p50":  1.1593847552297003,
+                                              "result_sha256":  "aa9ffc1791fea731052d19db2ebe2736657e25638a3840ca2dba4338da9b3456"
+                                          },
+                  "chain_12000":  {
+                                      "before":  {
+                                                     "p50_ms":  98.9577,
+                                                     "p95_ms":  107.5046,
+                                                     "peak_working_set_median_bytes":  19329024,
+                                                     "peak_working_set_max_bytes":  19333120,
+                                                     "peak_commit_median_bytes":  14974976,
+                                                     "samples":  [
+                                                                     {
+                                                                         "ms":  100.3876,
+                                                                         "peak_working_set_bytes":  19329024,
+                                                                         "peak_commit_bytes":  14970880
+                                                                     },
+                                                                     {
+                                                                         "ms":  107.5046,
+                                                                         "peak_working_set_bytes":  19324928,
+                                                                         "peak_commit_bytes":  14962688
+                                                                     },
+                                                                     {
+                                                                         "ms":  98.9577,
+                                                                         "peak_working_set_bytes":  19329024,
+                                                                         "peak_commit_bytes":  14983168
+                                                                     },
+                                                                     {
+                                                                         "ms":  87.491,
+                                                                         "peak_working_set_bytes":  19333120,
+                                                                         "peak_commit_bytes":  14987264
+                                                                     },
+                                                                     {
+                                                                         "ms":  105.403,
+                                                                         "peak_working_set_bytes":  19333120,
+                                                                         "peak_commit_bytes":  14987264
+                                                                     },
+                                                                     {
+                                                                         "ms":  91.7929,
+                                                                         "peak_working_set_bytes":  19333120,
+                                                                         "peak_commit_bytes":  14974976
+                                                                     },
+                                                                     {
+                                                                         "ms":  81.6384,
+                                                                         "peak_working_set_bytes":  19329024,
+                                                                         "peak_commit_bytes":  14962688
+                                                                     }
+                                                                 ]
+                                                 },
+                                      "after":  {
+                                                    "p50_ms":  96.5592,
+                                                    "p95_ms":  134.8976,
+                                                    "peak_working_set_median_bytes":  19349504,
+                                                    "peak_working_set_max_bytes":  19349504,
+                                                    "peak_commit_median_bytes":  14974976,
+                                                    "samples":  [
+                                                                    {
+                                                                        "ms":  134.8976,
+                                                                        "peak_working_set_bytes":  19345408,
+                                                                        "peak_commit_bytes":  14974976
+                                                                    },
+                                                                    {
+                                                                        "ms":  99.7281,
+                                                                        "peak_working_set_bytes":  19349504,
+                                                                        "peak_commit_bytes":  14979072
+                                                                    },
+                                                                    {
+                                                                        "ms":  83.8172,
+                                                                        "peak_working_set_bytes":  19345408,
+                                                                        "peak_commit_bytes":  14970880
+                                                                    },
+                                                                    {
+                                                                        "ms":  92.1044,
+                                                                        "peak_working_set_bytes":  19349504,
+                                                                        "peak_commit_bytes":  14999552
+                                                                    },
+                                                                    {
+                                                                        "ms":  113.2652,
+                                                                        "peak_working_set_bytes":  19349504,
+                                                                        "peak_commit_bytes":  14970880
+                                                                    },
+                                                                    {
+                                                                        "ms":  96.5592,
+                                                                        "peak_working_set_bytes":  19345408,
+                                                                        "peak_commit_bytes":  14970880
+                                                                    },
+                                                                    {
+                                                                        "ms":  86.9228,
+                                                                        "peak_working_set_bytes":  19349504,
+                                                                        "peak_commit_bytes":  14995456
+                                                                    }
+                                                                ]
+                                                },
+                                      "speedup_p50":  1.0248396838416225,
+                                      "result_sha256":  "5eab8a88951574ef0d5a8c04e88fef7ba4406ec4566bb971cd5ae3ec553754e7"
+                                  }
+              },
+    "model_calls":  0,
+    "binary_bytes":  {
+                         "before":  5080064,
+                         "after":  5088768
+                     },
+    "recheck":  {
+                    "cases":  {
+                                  "chain_12000":  {
+                                                      "after":  {
+                                                                    "p50_ms":  41.7915,
+                                                                    "p95_ms":  55.8753,
+                                                                    "samples_ms":  [
+                                                                                       36.8918,
+                                                                                       37.3145,
+                                                                                       38.3823,
+                                                                                       41.7915,
+                                                                                       49.239,
+                                                                                       54.7036,
+                                                                                       55.8753
+                                                                                   ]
+                                                                },
+                                                      "before":  {
+                                                                     "p50_ms":  54.3649,
+                                                                     "p95_ms":  58.469500000000004,
+                                                                     "samples_ms":  [
+                                                                                        42.235099999999996,
+                                                                                        44.2843,
+                                                                                        48.883700000000005,
+                                                                                        54.3649,
+                                                                                        54.9235,
+                                                                                        57.687000000000005,
+                                                                                        58.469500000000004
+                                                                                    ]
+                                                                 },
+                                                      "binary_bytes":  {
+                                                                           "after":  5088768,
+                                                                           "before":  5080064
+                                                                       },
+                                                      "result_sha256":  "5eab8a88951574ef0d5a8c04e88fef7ba4406ec4566bb971cd5ae3ec553754e7",
+                                                      "speedup_p50":  1.3008602227725734
+                                                  },
+                                  "connected_diamonds_18001":  {
+                                                                   "after":  {
+                                                                                 "p50_ms":  109.5266,
+                                                                                 "p95_ms":  133.0414,
+                                                                                 "samples_ms":  [
+                                                                                                    87.45139999999999,
+                                                                                                    103.8789,
+                                                                                                    104.1343,
+                                                                                                    109.5266,
+                                                                                                    109.8332,
+                                                                                                    112.2072,
+                                                                                                    133.0414
+                                                                                                ]
+                                                                             },
+                                                                   "before":  {
+                                                                                  "p50_ms":  357.2036,
+                                                                                  "p95_ms":  381.9988,
+                                                                                  "samples_ms":  [
+                                                                                                     350.9089,
+                                                                                                     354.4869,
+                                                                                                     354.5943,
+                                                                                                     357.2036,
+                                                                                                     362.55159999999995,
+                                                                                                     379.19259999999997,
+                                                                                                     381.9988
+                                                                                                 ]
+                                                                              },
+                                                                   "binary_bytes":  {
+                                                                                        "after":  5088768,
+                                                                                        "before":  5080064
+                                                                                    },
+                                                                   "result_sha256":  "a5ca0fa1bd3668d5e8efbbc225e70571e02140cbfc621d0aa04aa7d3ab146765",
+                                                                   "speedup_p50":  3.2613410806142067
+                                                               },
+                                  "dense_diamonds_3000":  {
+                                                              "after":  {
+                                                                            "p50_ms":  22.7236,
+                                                                            "p95_ms":  29.7577,
+                                                                            "samples_ms":  [
+                                                                                               20.5959,
+                                                                                               22.351,
+                                                                                               22.6948,
+                                                                                               22.7236,
+                                                                                               22.7534,
+                                                                                               25.0197,
+                                                                                               29.7577
+                                                                                           ]
+                                                                        },
+                                                              "before":  {
+                                                                             "p50_ms":  24.6831,
+                                                                             "p95_ms":  26.3841,
+                                                                             "samples_ms":  [
+                                                                                                19.737299999999998,
+                                                                                                21.7737,
+                                                                                                22.1454,
+                                                                                                24.6831,
+                                                                                                25.115499999999997,
+                                                                                                25.3073,
+                                                                                                26.3841
+                                                                                            ]
+                                                                         },
+                                                              "binary_bytes":  {
+                                                                                   "after":  5088768,
+                                                                                   "before":  5080064
+                                                                               },
+                                                              "result_sha256":  "aa9ffc1791fea731052d19db2ebe2736657e25638a3840ca2dba4338da9b3456",
+                                                              "speedup_p50":  1.086231935080709
+                                                          },
+                                  "disconnected_diamonds_18000":  {
+                                                                      "after":  {
+                                                                                    "p50_ms":  79.8802,
+                                                                                    "p95_ms":  90.9713,
+                                                                                    "samples_ms":  [
+                                                                                                       58.0288,
+                                                                                                       68.3476,
+                                                                                                       71.89750000000001,
+                                                                                                       79.8802,
+                                                                                                       84.0354,
+                                                                                                       84.2328,
+                                                                                                       90.9713
+                                                                                                   ]
+                                                                                },
+                                                                      "before":  {
+                                                                                     "p50_ms":  335.9248,
+                                                                                     "p95_ms":  369.7253,
+                                                                                     "samples_ms":  [
+                                                                                                        301.1277,
+                                                                                                        328.1469,
+                                                                                                        334.2285,
+                                                                                                        335.9248,
+                                                                                                        342.7137,
+                                                                                                        345.7946,
+                                                                                                        369.7253
+                                                                                                    ]
+                                                                                 },
+                                                                      "binary_bytes":  {
+                                                                                           "after":  5088768,
+                                                                                           "before":  5080064
+                                                                                       },
+                                                                      "result_sha256":  "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db",
+                                                                      "speedup_p50":  4.205357522890528
+                                                                  },
+                                  "repeated_diamonds_18000":  {
+                                                                  "after":  {
+                                                                                "p50_ms":  78.72550000000001,
+                                                                                "p95_ms":  100.507,
+                                                                                "samples_ms":  [
+                                                                                                   72.7856,
+                                                                                                   73.9331,
+                                                                                                   74.5718,
+                                                                                                   78.72550000000001,
+                                                                                                   79.812,
+                                                                                                   81.7207,
+                                                                                                   100.507
+                                                                                               ]
+                                                                            },
+                                                                  "before":  {
+                                                                                 "p50_ms":  87.68249999999999,
+                                                                                 "p95_ms":  108.388,
+                                                                                 "samples_ms":  [
+                                                                                                    71.16640000000001,
+                                                                                                    84.1923,
+                                                                                                    84.74470000000001,
+                                                                                                    87.68249999999999,
+                                                                                                    88.0521,
+                                                                                                    88.0803,
+                                                                                                    108.388
+                                                                                                ]
+                                                                             },
+                                                                  "binary_bytes":  {
+                                                                                       "after":  5088768,
+                                                                                       "before":  5080064
+                                                                                   },
+                                                                  "result_sha256":  "f02c0bd6d32f632e18dab237a8ccc97d7a97dc8ada405ec10f8420df007096db",
+                                                                  "speedup_p50":  1.1137750792309986
+                                                              }
+                              },
+                    "kind":  "component_blocked_cli_comparison",
+                    "model_calls":  0,
+                    "samples_per_arm":  7,
+                    "warmups_per_arm":  2
+                },
+    "recheck_note":  "All task-owned release builds ended before recheck; native CLI wall time. Process memory from initial comparison."
+}
