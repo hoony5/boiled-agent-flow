@@ -1,0 +1,14 @@
+{
+    "kind":  "v2_bulk_index_physical_size",
+    "sources":  80,
+    "sections_per_source":  64,
+    "chunks":  5120,
+    "observations_per_arm":  1,
+    "before_bytes":  10346496,
+    "after_bytes":  10346496,
+    "build_receipt_equal":  true,
+    "complete_search_equal":  true,
+    "selected":  50,
+    "baseline_sha256":  "2d3461c5cceee88d37ef3fa682f2d6ec25e9284366a0854785efaffc2fc2df7b",
+    "candidate_sha256":  "153cdfb8149e3182606aa005059a7e73816695f70ac3d0ed47da7207f384c328"
+}

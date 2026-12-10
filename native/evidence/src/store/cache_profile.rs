@@ -53,7 +53,7 @@ fn cached_ingest(
         stats.skills += 1;
         stats.skipped_references += entry.skipped_references;
         // Declared references are re-read and parsed with the existing code.
-        attachments(&tx, &entry, &roots, &mut stats, Format::V1)?;
+        attachments(&tx, &entry, &roots, &mut stats, Format::V1, &mut None)?;
     }
     metadata(&tx, &stats, Format::V1)?;
     sql(tx.commit())?;
@@ -115,7 +115,14 @@ fn build(db: &Path, paths: &[PathBuf], root: &Path, cache: Option<&ParsedCache>)
     let (stats, reused) = match cache {
         Some(cache) => cached_ingest(&mut conn, entries(paths), &[root.to_owned()], cache).unwrap(),
         None => (
-            ingest(&mut conn, entries(paths), &[root.to_owned()], Format::V1).unwrap(),
+            ingest(
+                &mut conn,
+                entries(paths),
+                &[root.to_owned()],
+                Format::V1,
+                None,
+            )
+            .unwrap(),
             0,
         ),
     };
@@ -261,5 +268,68 @@ fn rag_verified_parse_cache_comparison() {
         "cache_build_ms":cache_build_ms,"cache_serialized_json_bytes":cache_json_bytes,
         "logical":pin,"before":stats(before),"after":stats(after),
         "scope":"actual guarded temporary source reads and full fresh SQL ingest/integrity checks; no production API or publication, no persistent prior-index trust, no allocator measurement"})
+    );
+}
+
+#[test]
+#[ignore = "manual bounded production cache comparison"]
+fn bounded_v2_cache_comparison() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let paths = fixture(&root, 500);
+    let roots = [root.clone()];
+    let db = d.path().join("index.db");
+    let mut cache = RebuildCache::new(2000, 32 * 1024 * 1024).unwrap();
+    let t = Instant::now();
+    rebuild_v2_cached(&db, entries(&paths), &roots, &mut cache).unwrap();
+    let cold_ms = t.elapsed().as_secs_f64() * 1000.0;
+    let cold = cache.report();
+    modify(&paths, 5);
+    let mut times = [vec![], vec![]];
+    let mut expected = None;
+    let mut expected_rows = None;
+    let mut reports = Vec::new();
+    for i in 0..6 {
+        for arm in if i % 2 == 0 { [0, 1] } else { [1, 0] } {
+            let prior = cache.report();
+            let t = Instant::now();
+            let receipt = if arm == 0 {
+                rebuild_v2(&db, entries(&paths), &roots)
+            } else {
+                rebuild_v2_cached(&db, entries(&paths), &roots, &mut cache)
+            }
+            .unwrap();
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            let rows = logical(&db);
+            if let Some(v) = &expected {
+                assert_eq!(&receipt, v);
+            } else {
+                expected = Some(receipt);
+            }
+            if let Some(v) = &expected_rows {
+                assert_eq!(&rows, v);
+            } else {
+                expected_rows = Some(rows);
+            }
+            if arm == 1 {
+                let after = cache.report();
+                let hits = after.hits - prior.hits;
+                let misses = after.misses - prior.misses;
+                assert_eq!(hits, if i == 0 { 558 } else { 563 });
+                assert_eq!(misses, if i == 0 { 5 } else { 0 });
+                reports.push(json!({"warmup":i==0,"hits":hits,"misses":misses,"retained_entries":after.retained_entries,
+                    "retained_payload_bytes":after.retained_payload_bytes}));
+            }
+            if i >= 1 {
+                times[arm].push(ms);
+            }
+        }
+    }
+    let [before, after] = times;
+    println!(
+        "BOUNDED_V2_CACHE={}",
+        json!({"sources":500,"references":63,"changed_sources":5,"pairs":5,"warmups":1,
+        "cold_cached_build_ms":cold_ms,"cold_report":cold,"reports":reports,
+        "before":stats(before),"after":stats(after),"logical":expected_rows})
     );
 }

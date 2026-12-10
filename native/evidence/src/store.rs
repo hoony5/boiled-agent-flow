@@ -9,6 +9,9 @@ use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
 };
+mod rebuild_cache;
+pub use rebuild_cache::{CacheReport, RebuildCache};
+
 pub const VERSION: &str = "agent-flow-skill-rag-store.v1";
 const SCHEMA: &str = include_str!("../schema.sql");
 pub const VERSION_V2: &str = "agent-flow-skill-rag-store.v2";
@@ -189,12 +192,23 @@ fn target(path: &Path) -> Result<PathBuf> {
     }
 }
 pub fn rebuild(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Value> {
-    rebuild_format(db, entries, roots, Format::V1)
+    rebuild_format(db, entries, roots, Format::V1, None)
 }
 
 /// Explicitly create or rebuild v2. Never overwrite a v1 or unrelated file.
 pub fn rebuild_v2(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Value> {
-    rebuild_format(db, entries, roots, Format::V2)
+    rebuild_format(db, entries, roots, Format::V2, None)
+}
+
+/// Reuse only process-owned derived parses. Reverify every input and
+/// construct/publish a complete fresh v2 index, never mutate the prior DB.
+pub fn rebuild_v2_cached(
+    db: &Path,
+    entries: Vec<Entry>,
+    roots: &[PathBuf],
+    cache: &mut RebuildCache,
+) -> Result<Value> {
+    rebuild_format(db, entries, roots, Format::V2, Some(cache))
 }
 
 fn rebuild_format(
@@ -202,6 +216,7 @@ fn rebuild_format(
     entries: Vec<Entry>,
     roots: &[PathBuf],
     format: Format,
+    cache: Option<&mut RebuildCache>,
 ) -> Result<Value> {
     require(entries.len() <= 50_000, "evidence_rag_source_count_limit")?;
     let dest = target(db)?;
@@ -218,7 +233,7 @@ fn rebuild_format(
     .into_temp_path();
     let mut conn = sql(Connection::open(&candidate))?;
     sql(conn.execute_batch(format.schema()))?;
-    let stats = ingest(&mut conn, entries, roots, format)?;
+    let stats = ingest(&mut conn, entries, roots, format, cache)?;
     check(&conn)?;
     if format == Format::V2 {
         check_v2(&conn)?;
@@ -246,28 +261,47 @@ fn ingest(
     entries: Vec<Entry>,
     roots: &[PathBuf],
     format: Format,
+    mut cache: Option<&mut RebuildCache>,
 ) -> Result<Stats> {
     let roots = Roots::new(roots)?;
     let tx = sql(conn.transaction())?;
     let mut stats = Stats::default();
     for entry in entries {
         require(!entry.name.is_empty(), "evidence_rag_owner_required")?;
-        let parsed = markdown::parse_guarded(&entry.path, entry.sha256.as_deref(), &roots)?;
+        let parsed = parse_for_rebuild(&entry.path, entry.sha256.as_deref(), &roots, &mut cache)?;
         insert_source(&tx, &parsed, &entry.name, "skill", &mut stats, format)?;
         stats.skills += 1;
         stats.skipped_references += entry.skipped_references;
-        attachments(&tx, &entry, &roots, &mut stats, format)?;
+        attachments(&tx, &entry, &roots, &mut stats, format, &mut cache)?;
+    }
+    if format == Format::V2 {
+        // The complete external-content projection is now present. Let
+        // SQLite tokenize it in one rebuild rather than one INSERT per row.
+        sql(tx.execute("INSERT INTO chunk_fts(chunk_fts) VALUES ('rebuild')", []))?;
     }
     metadata(&tx, &stats, format)?;
     sql(tx.commit())?;
     Ok(stats)
 }
+fn parse_for_rebuild(
+    path: &Path,
+    pin: Option<&str>,
+    roots: &Roots,
+    cache: &mut Option<&mut RebuildCache>,
+) -> Result<Value> {
+    match cache.as_deref_mut() {
+        Some(cache) => cache.parse(path, pin, roots),
+        None => markdown::parse_guarded(path, pin, roots),
+    }
+}
+
 fn attachments(
     conn: &Connection,
     entry: &Entry,
     roots: &Roots,
     stats: &mut Stats,
     format: Format,
+    cache: &mut Option<&mut RebuildCache>,
 ) -> Result<()> {
     if entry.references.is_empty() {
         return Ok(());
@@ -298,7 +332,7 @@ fn attachments(
         {
             continue;
         }
-        match markdown::parse_guarded(path, None, roots) {
+        match parse_for_rebuild(path, None, roots, cache) {
             Ok(parsed) => insert_source(
                 conn,
                 &parsed,
@@ -379,8 +413,6 @@ fn insert_chunk(
                 "INSERT INTO chunk_projection VALUES (?,?,?)",
                 params![rowid, heading, names],
             )?;
-            cached_execute(conn, "INSERT INTO chunk_fts(rowid,chunk_id,skill_name,description,heading,facets,content) VALUES (?,?,?,?,?,?,?)",
-                params![rowid,id,owner,desc,heading,names,content])?;
         }
     }
     for (name, evidence) in facets {

@@ -16,21 +16,29 @@ pub fn reference(t: &Task) -> u64 {
     }
 }
 fn tails(tasks: &Tasks, deps: &Deps, seq: &[String]) -> Result<BTreeMap<String, u64>> {
-    let f = followers(deps);
-    let mut out = BTreeMap::new();
+    // Reverse propagation avoids a second graph of cloned child IDs.
+    let mut out = BTreeMap::<&str, u64>::new();
     for id in seq.iter().rev() {
-        let child = f[id].iter().map(|c| out[c]).max().unwrap_or(0);
-        out.insert(id.clone(), add(reference(&tasks[id]), child)?);
+        let child = out.get(id.as_str()).copied().unwrap_or(0);
+        let tail = add(reference(&tasks[id]), child)?;
+        out.insert(id.as_str(), tail);
+        for parent in &deps[id] {
+            let value = out.entry(parent.as_str()).or_default();
+            *value = (*value).max(tail);
+        }
     }
-    Ok(out)
+    Ok(out
+        .into_iter()
+        .map(|(id, tail)| (id.to_owned(), tail))
+        .collect())
 }
 fn priority(tasks: &Tasks, deps: &Deps, seq: &[String]) -> Result<Vec<String>> {
     order(deps, Some(&tails(tasks, deps, seq)?))
 }
-struct LaneState {
+struct LaneState<'a> {
     available: Availability,
     lanes: Lanes,
-    finishes: BTreeMap<String, u64>,
+    finishes: BTreeMap<&'a str, u64>,
 }
 // Preserve the exact (max(earliest, available), lane index) ordering.
 // For large lane counts, a minimum segment tree finds the first qualifying
@@ -91,8 +99,8 @@ impl Availability {
         }
     }
 }
-impl LaneState {
-    fn new(tasks: &Tasks, workers: usize, occupied: &[String]) -> Self {
+impl<'a> LaneState<'a> {
+    fn new(tasks: &Tasks, workers: usize, occupied: &'a [String]) -> Self {
         let mut state = Self {
             available: Availability::new(workers),
             lanes: vec![vec![]; workers],
@@ -103,16 +111,20 @@ impl LaneState {
         }
         state
     }
-    fn place(&mut self, id: &str, lane: usize, finish: u64) {
+    fn place(&mut self, id: &'a str, lane: usize, finish: u64) {
         self.lanes[lane].push(id.to_owned());
         self.available.set(lane, finish);
-        self.finishes.insert(id.to_owned(), finish);
+        self.finishes.insert(id, finish);
     }
-    fn assign(&mut self, id: &str, tasks: &Tasks, deps: &Deps) -> Result<()> {
+    fn assign(&mut self, id: &'a str, tasks: &Tasks, deps: &Deps) -> Result<()> {
         if self.finishes.contains_key(id) {
             return Ok(());
         }
-        let earliest = deps[id].iter().map(|p| self.finishes[p]).max().unwrap_or(0);
+        let earliest = deps[id]
+            .iter()
+            .map(|p| self.finishes[p.as_str()])
+            .max()
+            .unwrap_or(0);
         let (lane, available) = self.available.select(earliest);
         let finish = add(earliest.max(available), reference(&tasks[id]))?;
         self.place(id, lane, finish);
@@ -447,4 +459,78 @@ pub fn from_projection(
         "not_execution_authority":true,"conditional_not_guaranteed":true,"optimality_proven":false});
     seal(&mut result, "schedule_sha256");
     Ok(result)
+}
+
+#[cfg(test)]
+mod propagation_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn legacy_tails(tasks: &Tasks, deps: &Deps, seq: &[String]) -> Result<BTreeMap<String, u64>> {
+        let f = followers(deps);
+        let mut out = BTreeMap::new();
+        for id in seq.iter().rev() {
+            let child = f[id].iter().map(|c| out[c]).max().unwrap_or(0);
+            out.insert(id.clone(), add(reference(&tasks[id]), child)?);
+        }
+        Ok(out)
+    }
+    fn legacy_lanes(
+        tasks: &Tasks,
+        deps: &Deps,
+        seq: &[String],
+        workers: usize,
+        occupied: &[String],
+    ) -> Result<Lanes> {
+        let mut available = vec![0; workers];
+        let mut lanes = vec![vec![]; workers];
+        let mut finishes = BTreeMap::<String, u64>::new();
+        for (lane, id) in occupied.iter().enumerate() {
+            let finish = reference(&tasks[id]);
+            available[lane] = finish;
+            lanes[lane].push(id.clone());
+            finishes.insert(id.clone(), finish);
+        }
+        for id in seq {
+            if finishes.contains_key(id) {
+                continue;
+            }
+            let earliest = deps[id].iter().map(|p| finishes[p]).max().unwrap_or(0);
+            let (lane, time) = available
+                .iter()
+                .copied()
+                .enumerate()
+                .min_by_key(|&(i, v)| (earliest.max(v), i))
+                .unwrap();
+            let finish = add(earliest.max(time), reference(&tasks[id]))?;
+            available[lane] = finish;
+            lanes[lane].push(id.clone());
+            finishes.insert(id.clone(), finish);
+        }
+        Ok(lanes.into_iter().filter(|l| !l.is_empty()).collect())
+    }
+    proptest! {
+        #[test]
+        fn reverse_propagation_and_borrowed_lanes_match_legacy(
+            durations in prop::collection::vec((0u64..100,any::<bool>(),any::<bool>()),1..100),
+            links in prop::collection::vec((0usize..100,0usize..100),0..1000),
+            workers in 1usize..100,
+        ){
+            let n=durations.len();
+            let names:Vec<_>=(0..n).map(|i|format!("task-{:04}",n-i)).collect();
+            let mut deps:Deps=names.iter().cloned().map(|id|(id,BTreeSet::new())).collect();
+            for (a,b) in links {
+                let (a,b)=(a%n,b%n);
+                if a<b {deps.get_mut(&names[b]).unwrap().insert(names[a].clone());}
+            }
+            let tasks:Tasks=names.iter().cloned().zip(durations.into_iter().map(|(lo,known,held)|Task{
+                duration:Bounds{lower:lo,upper:known.then_some(lo)},depends_on:vec![],held})).collect();
+            let seq=order(&deps,None).unwrap();
+            prop_assert_eq!(tails(&tasks,&deps,&seq),legacy_tails(&tasks,&deps,&seq));
+            let occupied:Vec<_>=seq.iter().filter(|id|deps[*id].is_empty()).take(workers.min(3)).cloned().collect();
+            for active in [&[][..],occupied.as_slice()] {
+                prop_assert_eq!(lanes(&tasks,&deps,&seq,workers,active),legacy_lanes(&tasks,&deps,&seq,workers,active));
+            }
+        }
+    }
 }

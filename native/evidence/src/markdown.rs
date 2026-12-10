@@ -111,6 +111,10 @@ fn scalar(lines: &[&str], key: &str) -> String {
     String::new()
 }
 fn fence(line: &str, current: Option<char>) -> (bool, Option<char>) {
+    // The expression requires an ASCII fence character.
+    if !line.contains(['`', '~']) {
+        return (false, current);
+    }
     if let Some(m) = FENCE.captures(line) {
         let ch = m[1].chars().next().unwrap();
         return (
@@ -135,6 +139,9 @@ fn marks(lines: &[&str], front: usize) -> Vec<Mark> {
         if marker || state.is_some() {
             continue;
         }
+        if !line.starts_with('#') {
+            continue;
+        }
         if let Some(h) = HEAD.captures(line) {
             let level = h[1].len();
             stack.retain(|(n, _)| *n < level);
@@ -144,13 +151,13 @@ fn marks(lines: &[&str], front: usize) -> Vec<Mark> {
     }
     out
 }
-fn spans(lines: &[&str], begin: usize, end: usize) -> Vec<(usize, usize)> {
+fn spans(lines: &[&str], offset: &Offsets, begin: usize, end: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start = begin;
     let mut len = 0;
     let mut state = None;
     for (i, line) in lines.iter().enumerate().take(end).skip(begin) {
-        let n = line.chars().count();
+        let n = offset.chars[i + 1] - offset.chars[i];
         if len != 0 && len + n > MAX_CHARS && state.is_none() {
             out.push((start, i));
             start = i;
@@ -201,8 +208,15 @@ fn chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Value> {
     let mut out = Vec::new();
     for (i, (begin, head)) in marks.iter().enumerate() {
         let end = marks.get(i + 1).map_or(lines.len(), |(n, _)| *n);
-        for (start, stop) in spans(lines, *begin, end) {
-            out.push(chunk(text, &offset, start, stop, head, key));
+        if *begin == end {
+            continue;
+        }
+        if offset.chars[end] - offset.chars[*begin] <= MAX_CHARS {
+            out.push(chunk(text, &offset, *begin, end, head, key));
+        } else {
+            for (start, stop) in spans(lines, &offset, *begin, end) {
+                out.push(chunk(text, &offset, start, stop, head, key));
+            }
         }
     }
     out
@@ -212,7 +226,21 @@ pub fn parse(path: &Path, pin: Option<&str>, roots: &[PathBuf]) -> Result<Value>
 }
 pub(crate) fn parse_guarded(path: &Path, pin: Option<&str>, roots: &Roots) -> Result<Value> {
     let (canonical, raw) = source_guarded(path, pin, roots, "skill_rag_source_sha_drift")?;
-    let text = std::str::from_utf8(&raw).map_err(|_| "skill_rag_source_not_utf8")?;
+    let digest = pin
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| sha(&raw));
+    parse_snapshot(path, &raw, &canonical, &digest)
+}
+
+// Only crate-internal callers with a freshly guarded snapshot may use this.
+pub(crate) fn parse_snapshot(
+    path: &Path,
+    raw: &[u8],
+    canonical: &Path,
+    source_sha: &str,
+) -> Result<Value> {
+    let text = std::str::from_utf8(raw).map_err(|_| "skill_rag_source_not_utf8")?;
     let lines = lines(text);
     let front = frontmatter(&lines)?;
     let mut name = scalar(&lines[..front], "name");
@@ -231,17 +259,13 @@ pub(crate) fn parse_guarded(path: &Path, pin: Option<&str>, roots: &Roots) -> Re
         "frontmatter"
     };
     let meta = json!({"name":name,"description":description,"description_origin":origin,"frontmatter_sha256":sha(&raw[..lines[..front].iter().map(|line| line.len()).sum::<usize>()])});
-    let path = display(&canonical)?;
-    let source_sha = pin
-        .filter(|p| !p.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| sha(&raw));
-    let key = sha(format!("{path}:{source_sha}").as_bytes());
-    Ok(
-        json!({"schema_version":VERSION,"facet_version":FACET_VERSION,"name":name,"description":description,
-        "description_origin":origin,"path":path,"source_sha256":source_sha,"source_bytes":raw.len(),
-        "metadata":meta,"chunks":chunks(text,&lines,front,&key)}),
-    )
+    let canonical = display(canonical)?;
+    let key = sha(format!("{canonical}:{source_sha}").as_bytes());
+    let mut parsed = json!({"schema_version":VERSION,"facet_version":FACET_VERSION,"name":name,"description":description,
+        "description_origin":origin,"path":canonical,"source_sha256":source_sha,"source_bytes":raw.len()});
+    parsed["metadata"] = meta;
+    parsed["chunks"] = Value::Array(chunks(text, &lines, front, &key));
+    Ok(parsed)
 }
 
 #[cfg(test)]
@@ -284,6 +308,92 @@ mod facet_properties {
         ) {
             let text=fragments.concat()+&noise;
             prop_assert_eq!(classify(&text,offset),legacy(&text,offset));
+        }
+    }
+}
+
+#[cfg(test)]
+mod chunk_split_properties {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn old_fence(line: &str, current: Option<char>) -> (bool, Option<char>) {
+        if let Some(m) = FENCE.captures(line) {
+            let ch = m[1].chars().next().unwrap();
+            (
+                true,
+                if current == Some(ch) {
+                    None
+                } else {
+                    current.or(Some(ch))
+                },
+            )
+        } else {
+            (false, current)
+        }
+    }
+
+    fn old_chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Value> {
+        let mut stack = Vec::<(usize, String)>::new();
+        let mut marks = vec![(front, vec![])];
+        let mut state = None;
+        for (i, line) in lines.iter().enumerate().skip(front) {
+            let (marker, next) = old_fence(line, state);
+            state = next;
+            if marker || state.is_some() {
+                continue;
+            }
+            if let Some(h) = HEAD.captures(line) {
+                let level = h[1].len();
+                stack.retain(|(n, _)| *n < level);
+                stack.push((level, h[2].trim().to_owned()));
+                marks.push((i, stack.iter().map(|(_, s)| s.clone()).collect()));
+            }
+        }
+        let offset = Offsets::new(lines);
+        let mut out = vec![];
+        for (i, (begin, head)) in marks.iter().enumerate() {
+            let end = marks.get(i + 1).map_or(lines.len(), |(n, _)| *n);
+            let mut start = *begin;
+            let mut len = 0;
+            let mut state = None;
+            for (j, line) in lines.iter().enumerate().take(end).skip(*begin) {
+                let n = line.chars().count();
+                if len != 0 && len + n > MAX_CHARS && state.is_none() {
+                    out.push(chunk(text, &offset, start, j, head, key));
+                    start = j;
+                    len = 0;
+                }
+                len += n;
+                state = old_fence(line, state).1;
+            }
+            if start < end {
+                out.push(chunk(text, &offset, start, end, head, key));
+            }
+        }
+        out
+    }
+
+    proptest! {
+        #[test]
+        fn short_sections_and_reused_offsets_preserve_legacy_chunks(
+            pieces in prop::collection::vec(
+                (prop::sample::select(vec!["# Recovery", "## Procedure", "###### Head ####", "  # not a heading", "   ~~~", "\x60\x60\x60rust", "\x60\x60~", "~~~", "### inside", "한국어 😀", "ordinary", ""]),
+                 prop::sample::select(vec!["\n", "\r\n", "\r", "\u{2028}"]), 0usize..25), 1..40),
+            large in any::<bool>()
+        ){
+            let mut text = String::new();
+            for (line, nl, repeats) in pieces {
+                text.push_str(line);
+                text.push_str(nl);
+                if large && repeats > 10 {
+                    text.push_str(&"검증 😀 ".repeat(repeats * 45));
+                    text.push_str(nl);
+                }
+            }
+            let rows = lines(&text);
+            let before = old_chunks(&text, &rows, 0, "test");
+            prop_assert_eq!(chunks(&text, &rows, 0, "test"), before);
         }
     }
 }

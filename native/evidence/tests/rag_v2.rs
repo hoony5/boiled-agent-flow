@@ -258,3 +258,109 @@ fn v2_cli_build_search_info() {
                 && v.get("matched_terms").is_none()));
     }
 }
+
+#[test]
+fn bounded_cache_rebuild_revalidates_all_files_and_preserves_fresh_rows() {
+    use boiled_evidence_core::store::{Entry, RebuildCache};
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let mut manifest = fixture(&root, 8, 12);
+    let paths: Vec<_> = manifest
+        .iter()
+        .map(|e| PathBuf::from(e["path"].as_str().unwrap()))
+        .collect();
+    let entries = |m: &Vec<Value>| serde_json::from_value::<Vec<Entry>>(json!(m)).unwrap();
+    let fresh = d.path().join("fresh.db");
+    let cached = d.path().join("cached.db");
+    let mut cache = RebuildCache::new(64, 4 * 1024 * 1024).unwrap();
+    store::rebuild_v2_cached(&cached, entries(&manifest), &[root.clone()], &mut cache).unwrap();
+    let cold = cache.report();
+    assert_eq!(cold.hits, 0);
+    assert_eq!(cold.retained_entries, 9); // eight main sources + one reference
+    let changed = &paths[0];
+    let mut text = fs::read_to_string(changed).unwrap();
+    text.push_str("\n## Additional constraint\nNever skip verification.\n");
+    fs::write(changed, &text).unwrap();
+    manifest[0]["sha256"] = json!(sha(text.as_bytes()));
+    let reference = PathBuf::from(manifest[0]["references"][0].as_str().unwrap());
+    fs::write(&reference, "# Guide\nNew verification reference.\n").unwrap();
+    // Also remove and reorder main entries and change an owner. Rowids are
+    // derived from current input order, never from the previous index.
+    manifest.remove(3);
+    manifest.reverse();
+    manifest[0]["name"] = json!("renamed-owner");
+    let mut expected = store::rebuild_v2(&fresh, entries(&manifest), &[root.clone()]).unwrap();
+    let mut actual =
+        store::rebuild_v2_cached(&cached, entries(&manifest), &[root.clone()], &mut cache).unwrap();
+    expected.as_object_mut().unwrap().remove("database");
+    actual.as_object_mut().unwrap().remove("database");
+    assert_eq!(expected, actual);
+    let hot = cache.report();
+    assert_eq!(hot.hits - cold.hits, 6);
+    assert_eq!(hot.misses - cold.misses, 2);
+    assert!(hot.retained_entries <= 64 && hot.retained_payload_bytes <= 4 * 1024 * 1024);
+    let conn = Connection::open(&fresh).unwrap();
+    conn.execute(
+        "ATTACH DATABASE ? AS cached",
+        [cached.to_string_lossy().as_ref()],
+    )
+    .unwrap();
+    for table in [
+        "source_documents",
+        "source_chunks",
+        "chunk_facets",
+        "chunk_relations",
+        "chunk_projection",
+        "chunk_fts",
+        "index_metadata",
+    ] {
+        let q=format!("SELECT (SELECT count(*) FROM (SELECT * FROM main.{table} EXCEPT SELECT * FROM cached.{table}))+(SELECT count(*) FROM (SELECT * FROM cached.{table} EXCEPT SELECT * FROM main.{table}))");
+        assert_eq!(
+            conn.query_row(&q, [], |r| r.get::<_, i64>(0)).unwrap(),
+            0,
+            "{table}"
+        );
+        assert!(conn.query_row(&format!("SELECT (SELECT count(*) FROM main.{table})=(SELECT count(*) FROM cached.{table})"),[],|r|r.get::<_,bool>(0)).unwrap());
+    }
+    drop(conn);
+    query_cases(&fresh, &cached, &root);
+    let previous = fs::read(&cached).unwrap();
+    let mut wrong = manifest.clone();
+    wrong[0]["sha256"] = json!("0".repeat(64));
+    assert!(
+        store::rebuild_v2_cached(&cached, entries(&wrong), &[root.clone()], &mut cache)
+            .unwrap_err()
+            .contains("sha_drift")
+    );
+    let outside = d.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    assert!(store::rebuild_v2_cached(&cached, entries(&manifest), &[outside], &mut cache).is_err());
+    assert_eq!(fs::read(&cached).unwrap(), previous);
+    cache.clear();
+    assert_eq!(cache.report(), Default::default());
+}
+
+#[test]
+fn cache_limits_are_explicit_and_oversized_values_are_not_retained() {
+    use boiled_evidence_core::store::{Entry, RebuildCache};
+    assert!(RebuildCache::new(50_001, 1).is_err());
+    assert!(RebuildCache::new(1, 64 * 1024 * 1024 + 1).is_err());
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let manifest = fixture(&root, 3, 4);
+    let db = d.path().join("v2.db");
+    let entries = || serde_json::from_value::<Vec<Entry>>(json!(manifest)).unwrap();
+    for (max_entries, max_bytes, expected) in [(0, 4096, 0), (10, 1, 0), (1, 1024 * 1024, 1)] {
+        let mut cache = RebuildCache::new(max_entries, max_bytes).unwrap();
+        store::rebuild_v2_cached(&db, entries(), &[root.clone()], &mut cache).unwrap();
+        let cold = cache.report();
+        assert_eq!(cold.retained_entries, expected);
+        assert!(cold.retained_payload_bytes <= max_bytes);
+        assert_eq!(cold.misses, 4);
+        store::rebuild_v2_cached(&db, entries(), &[root.clone()], &mut cache).unwrap();
+        let hot = cache.report();
+        assert_eq!(hot.hits, expected as u64);
+        assert_eq!(hot.retained_entries, expected);
+        assert_eq!(hot.retained_payload_bytes, cold.retained_payload_bytes);
+    }
+}

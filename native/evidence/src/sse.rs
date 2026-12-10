@@ -3,7 +3,7 @@
 //! current frame, sequence identities and final response are retained.
 use crate::common::*;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const MAX_FRAME_BYTES: usize = 10_000_000;
 
@@ -119,6 +119,28 @@ fn sequence(value: &Value) -> Option<Sequence> {
     })
 }
 
+// A word represents 64 neighboring integer identities; sparse and
+// negative numbers retain exact identity, as do arbitrary-width strings.
+#[derive(Default)]
+struct SequenceSet {
+    words: HashMap<i128, u64>,
+    wide: HashSet<String>,
+}
+impl SequenceSet {
+    fn insert(&mut self, sequence: Sequence) -> bool {
+        match sequence {
+            Sequence::Integer(n) => {
+                let word = self.words.entry(n.div_euclid(64)).or_default();
+                let mask = 1u64 << n.rem_euclid(64);
+                let fresh = *word & mask == 0;
+                *word |= mask;
+                fresh
+            }
+            Sequence::Wide(s) => self.wide.insert(s),
+        }
+    }
+}
+
 fn millis(seconds: f64) -> Result<u64> {
     let ms = seconds * 1000.0;
     require(
@@ -174,7 +196,7 @@ fn error_category(code: Option<&str>, fallback: &'static str) -> &'static str {
 }
 #[derive(Default)]
 struct Summary {
-    seen: HashSet<Sequence>,
+    seen: SequenceSet,
     by_type: BTreeMap<String, u64>,
     count: u64,
     duplicates: u64,
@@ -353,6 +375,45 @@ mod sequence_tests {
             let v=crate::strict_json::parse(raw.as_bytes()).unwrap();
             let new=sequence(&v).map(|s|match s {Sequence::Integer(n)=>n.to_string(),Sequence::Wide(s)=>s});
             prop_assert_eq!(new,legacy(&v));
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn grouped_sequence_words_match_exact_set(
+            values in prop::collection::vec(prop_oneof![
+                (-200i64..200).prop_map(|v| v.to_string()),
+                any::<i64>().prop_map(|v|v.to_string()),
+                any::<u64>().prop_map(|v|v.to_string()),
+                any::<i128>().prop_map(|v|v.to_string()),
+                any::<u128>().prop_map(|v|v.to_string()),
+                Just("-0".to_string()),Just("1.0".to_string())
+            ],0..500)
+        ) {
+            let mut expected=HashSet::new();
+            let mut actual=SequenceSet::default();
+            for raw in values {
+                let value=crate::strict_json::parse(raw.as_bytes()).unwrap();
+                for _ in 0..2 {
+                    let old=legacy(&value).map(|n|expected.insert(n));
+                    let new=sequence(&value).map(|n|actual.insert(n));
+                    prop_assert_eq!(old,new);
+                }
+            }
+        }
+    }
+    #[test]
+    fn dense_sequences_use_one_word_per_64_integer_identities() {
+        let mut set = SequenceSet::default();
+        for i in -65536..65536 {
+            assert!(set.insert(Sequence::Integer(i)));
+            assert!(!set.insert(Sequence::Integer(i)));
+        }
+        assert_eq!(set.words.len(), 2048);
+        assert!(set.wide.is_empty());
+        for n in [i128::MIN, i128::MAX, u64::MAX as i128] {
+            assert!(set.insert(Sequence::Integer(n)));
+            assert!(!set.insert(Sequence::Integer(n)));
         }
     }
 }

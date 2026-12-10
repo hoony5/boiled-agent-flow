@@ -80,6 +80,35 @@ fn logical(db: &Path) -> Value {
             json!({"rows":count,"sha256":format!("{:x}",hash.finalize())}),
         );
     }
+    if conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='chunk_projection')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap()
+    {
+        let mut stmt = conn
+            .prepare("SELECT rowid,heading,facets FROM chunk_projection ORDER BY rowid")
+            .unwrap();
+        let mut rows = stmt.query([]).unwrap();
+        let mut hash = Sha256::new();
+        let mut count = 0;
+        while let Some(row) = rows.next().unwrap() {
+            let id: i64 = row.get(0).unwrap();
+            hash.update(id.to_le_bytes());
+            for i in [1, 2] {
+                let text: String = row.get(i).unwrap();
+                hash.update((text.len() as u64).to_le_bytes());
+                hash.update(text.as_bytes());
+            }
+            count += 1;
+        }
+        tables.insert(
+            "chunk_projection".into(),
+            json!({"rows":count,"sha256":format!("{:x}",hash.finalize())}),
+        );
+    }
     Value::Object(tables)
 }
 fn fixture(root: &Path, n: usize, sections: usize) -> (Vec<Value>, Vec<PathBuf>) {
@@ -116,7 +145,9 @@ fn fixture(root: &Path, n: usize, sections: usize) -> (Vec<Value>, Vec<PathBuf>)
 }
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    assert_eq!(args.len(), 2);
+    assert!(args.len() == 2 || args.len() == 3);
+    let v2 = args.get(2).is_some_and(|s| s == "v2");
+    let op = if v2 { "rag_build_v2" } else { "rag_build" };
     let exes = [Path::new(&args[0]), Path::new(&args[1])];
     let d = tempfile::tempdir().unwrap();
     let mut cases = Vec::new();
@@ -124,7 +155,7 @@ fn main() {
         let root = d.path().join(format!("corpus-{n}"));
         let (entries, paths) = fixture(&root, n, sections);
         let db = d.path().join(format!("index-{n}.sqlite3"));
-        let request = json!({"op":"rag_build","db":db,"roots":[root],"entries":entries});
+        let request = json!({"op":op,"db":db,"roots":[root],"entries":entries});
         let mut times = [vec![], vec![]];
         let (expected, _) = call(exes[0], &request);
         let expected_logical = logical(&db);
@@ -164,6 +195,6 @@ fn main() {
             "single_source_changed_then_full_rebuild":{"before":stats(changed_before),"after":stats(changed_after),"pairs":3}}));
         eprintln!("completed rebuild fixture {n}");
     }
-    println!("{}",serde_json::to_string_pretty(&json!({"kind":"native_rag_rebuild_comparison","warmups":1,
+    println!("{}",serde_json::to_string_pretty(&json!({"kind":"native_rag_rebuild_comparison","format":if v2 {"v2"}else{"v1"},"warmups":1,
         "baseline_sha256":sha(&std::fs::read(exes[0]).unwrap()),"candidate_sha256":sha(&std::fs::read(exes[1]).unwrap()),"cases":cases})).unwrap());
 }
