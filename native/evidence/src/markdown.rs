@@ -23,11 +23,21 @@ pub fn dimensions() -> Vec<String> {
 }
 pub fn classify(text: &str, offset: usize) -> Value {
     let mut result = serde_json::Map::new();
-    // Only compute Unicode character offsets for actual hits.
+    // ASCII offsets are byte offsets; Unicode retains scalar counting.
+    let ascii = text.is_ascii();
+    let char_at = |byte: usize| {
+        if ascii {
+            byte
+        } else {
+            text[..byte].chars().count()
+        }
+    };
     for (name, pat) in FACETS.iter() {
-        let found:Vec<_>=pat.find_iter(text).take(3).map(|m|json!({"text":m.as_str(),"start_char":offset+text[..m.start()].chars().count(),"end_char":offset+text[..m.end()].chars().count()})).collect();
+        let found: Vec<_> = pat.find_iter(text).take(3).map(|m| {
+            json!({"text":m.as_str(),"start_char":offset+char_at(m.start()),"end_char":offset+char_at(m.end())})
+        }).collect();
         if !found.is_empty() {
-            result.insert(name.clone(), json!(found));
+            result.insert(name.clone(), Value::Array(found));
         }
     }
     Value::Object(result)
@@ -220,7 +230,7 @@ pub(crate) fn parse_guarded(path: &Path, pin: Option<&str>, roots: &Roots) -> Re
     } else {
         "frontmatter"
     };
-    let meta = json!({"name":name,"description":description,"description_origin":origin,"frontmatter_sha256":sha(lines[..front].concat().as_bytes())});
+    let meta = json!({"name":name,"description":description,"description_origin":origin,"frontmatter_sha256":sha(&raw[..lines[..front].iter().map(|line| line.len()).sum::<usize>()])});
     let path = display(&canonical)?;
     let source_sha = pin
         .filter(|p| !p.is_empty())
@@ -232,4 +242,48 @@ pub(crate) fn parse_guarded(path: &Path, pin: Option<&str>, roots: &Roots) -> Re
         "description_origin":origin,"path":path,"source_sha256":source_sha,"source_bytes":raw.len(),
         "metadata":meta,"chunks":chunks(text,&lines,front,&key)}),
     )
+}
+
+#[cfg(test)]
+mod facet_properties {
+    use super::*;
+    use proptest::prelude::*;
+    fn legacy(text: &str, offset: usize) -> Value {
+        let mut result = serde_json::Map::new();
+        for (name, pat) in FACETS.iter() {
+            let found: Vec<_> = pat
+                .find_iter(text)
+                .take(3)
+                .map(|m| {
+                    json!({
+                        "text":m.as_str(),
+                        "start_char":offset+text[..m.start()].chars().count(),
+                        "end_char":offset+text[..m.end()].chars().count(),
+                    })
+                })
+                .collect();
+            if !found.is_empty() {
+                result.insert(name.clone(), Value::Array(found));
+            }
+        }
+        Value::Object(result)
+    }
+    proptest! {
+        #[test]
+        fn ascii_offsets_match_legacy(
+            fragments in prop::collection::vec(prop_oneof![
+                Just("verify transaction rollback procedure "),
+                Just("설계 구조 제약 성능 테스트 "),
+                Just("DO NOT implement before you setup "),
+                Just("café Ελληνικά 😀\r\n"),
+                Just("references/guide.md cargo test --release "),
+                Just("no recognized words 12345 ")
+            ],0..40),
+            noise in ".{0,128}",
+            offset in 0usize..10_000,
+        ) {
+            let text=fragments.concat()+&noise;
+            prop_assert_eq!(classify(&text,offset),legacy(&text,offset));
+        }
+    }
 }

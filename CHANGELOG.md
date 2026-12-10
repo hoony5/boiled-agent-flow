@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use indexed fixed-array bounded Ballistic search with identical lexical traversal, node budget and witnesses. Borrow RAG heading paths and preserve exact ASCII/Unicode offsets. Record [FTS layout, million-chunk scale, rebuild and Ballistic measurements](docs/native-v0220-fts-ballistic-verification.md). Experimental FTS query/schema changes remain unadopted.
+
 - Bound snapshot-local guard metadata and use ordered distance lookup for unique nearest guards; keep SQL tie/error behavior and move accepted decoded values into context. Record [file-boundary, index-scale and memory measurements](docs/native-v0220-rag-scale-verification.md).
 
 - Reuse absent and single-guard decisions only inside native RAG read snapshots; keep exact SQL selection for multiple guards. Move decoded response values and reuse verified full-source digests without removing file safety checks. Record [guard, memory, I/O and contention measurements](docs/native-v0220-rag-guard-verification.md).

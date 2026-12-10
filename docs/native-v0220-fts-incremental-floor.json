@@ -1,0 +1,36 @@
+{
+  "changed_chunks": 20,
+  "changed_sources": 1,
+  "chunks": 100000,
+  "copy_then_patch": {
+    "p50_ms": 1256.1082,
+    "p95_ms": 1376.0689,
+    "samples_ms": [
+      1214.0074,
+      1256.1082,
+      1376.0689
+    ]
+  },
+  "exact_queries": true,
+  "full_rebuild_then_patch": {
+    "p50_ms": 4330.161099999999,
+    "p95_ms": 4343.111000000001,
+    "samples_ms": [
+      4083.125,
+      4330.161099999999,
+      4343.111000000001
+    ]
+  },
+  "kind": "synthetic_incremental_lower_bound",
+  "logical_differences": {
+    "chunk_facets": 0,
+    "chunk_fts": 0,
+    "chunk_relations": 0,
+    "index_metadata": 0,
+    "source_chunks": 0,
+    "source_documents": 0
+  },
+  "pairs": 3,
+  "scope": "SQL-only copy and rewrite with integrity checks; no guarded source verification, source parsing or real incremental API",
+  "sources": 5000
+}

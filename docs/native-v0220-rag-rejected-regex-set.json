@@ -1,0 +1,214 @@
+{
+  "baseline_sha256": "6c406b570671482fbc036a974a9e0fbaf429aee894f04991c2707d52d596b350",
+  "candidate_sha256": "bd80274d0d4eb2e4c030bebd29c40dc04542eb448898cbc39aa34445451d138d",
+  "cases": [
+    {
+      "changed_logical": {
+        "chunk_facets": {
+          "rows": 6421,
+          "sha256": "db6e9d0250bd9e9aed9d0956b268492e5c0d653097b3f624988d56323e2332ed"
+        },
+        "chunk_fts": {
+          "rows": 2101,
+          "sha256": "3439476a22ed5420c50fb125db9ff7f4d4687a17d9c60ce4d20ecba6c132e47f"
+        },
+        "chunk_relations": {
+          "rows": 4322,
+          "sha256": "05ee091b8b60085b9da3a3910423897d3b01c05fb72be0bb5e863dbc15fed6b6"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "3edd3148e7594f1165291ee787e907c08a8a7e2ebb00dbfe47d7bcff0b5792e4"
+        },
+        "source_chunks": {
+          "rows": 2101,
+          "sha256": "048eaae8ba78ed5f7d3da392e81fd0029209894a3c00cf50c849b96fcb57bc2d"
+        },
+        "source_documents": {
+          "rows": 180,
+          "sha256": "9223039c6773c64dc4dfd7d55b17e651e3fc04e698b066f13b59ad0eade83484"
+        }
+      },
+      "index_bytes": 6258688,
+      "logical": {
+        "chunk_facets": {
+          "rows": 6420,
+          "sha256": "b6e27ed714fa00199dee346628d9358e9fdaa250ab10f4b61beb58813d5566f7"
+        },
+        "chunk_fts": {
+          "rows": 2100,
+          "sha256": "09c6181ec43536a3c52140a9b23977f2c601b12ec83b4f0a5c986fd0c67c2076"
+        },
+        "chunk_relations": {
+          "rows": 4320,
+          "sha256": "c22fe9db2f6300edbc76a7f82d6f8d149da3b15e53063a7b8f75338c53e87411"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "833c33667440e37527040ef66e15dde0f88936307267f5f6049434c7f4043f27"
+        },
+        "source_chunks": {
+          "rows": 2100,
+          "sha256": "d75a4a9eb9eb25fb5cfa96ad58be7043ab2e0b833d89c6a07bed9df6fca398c3"
+        },
+        "source_documents": {
+          "rows": 180,
+          "sha256": "1a30e1f6235f0290ecf71459f1522d8c1740874745435349a7f5760044f9e2cc"
+        }
+      },
+      "rebuild": {
+        "after": {
+          "p50_ms": 859.3469,
+          "p95_ms": 1032.7038,
+          "samples_ms": [
+            781.1203,
+            810.7591,
+            819.1437000000001,
+            859.3469,
+            877.6783,
+            919.0047999999999,
+            1032.7038
+          ]
+        },
+        "before": {
+          "p50_ms": 653.3334,
+          "p95_ms": 691.0275,
+          "samples_ms": [
+            624.8719,
+            649.9479,
+            652.2875,
+            653.3334,
+            660.3472,
+            682.4603999999999,
+            691.0275
+          ]
+        },
+        "pairs": 7
+      },
+      "sections_per_source": 12,
+      "single_source_changed_then_full_rebuild": {
+        "after": {
+          "p50_ms": 808.998,
+          "p95_ms": 889.8334,
+          "samples_ms": [
+            769.6356,
+            808.998,
+            889.8334
+          ]
+        },
+        "before": {
+          "p50_ms": 662.8378,
+          "p95_ms": 740.9267000000001,
+          "samples_ms": [
+            569.0108,
+            662.8378,
+            740.9267000000001
+          ]
+        },
+        "pairs": 3
+      },
+      "sources": 160
+    },
+    {
+      "changed_logical": {
+        "chunk_facets": {
+          "rows": 66126,
+          "sha256": "4e3ce2f17aadda9422284786d351cf41d9163176c142ece6ad252232f2f1daed"
+        },
+        "chunk_fts": {
+          "rows": 21126,
+          "sha256": "f65bff5a367558ab6478c077254aa3ca19af572fe05c0f8cc9289a0c256a10b8"
+        },
+        "chunk_relations": {
+          "rows": 45002,
+          "sha256": "253df32a141fc035d2cde8fa1c26a5abca807942c1281575c4ad2595e961f084"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "efbb270fee9d1732d776ec19fa84b67c6f6838336681fe88b697678ac68e5263"
+        },
+        "source_chunks": {
+          "rows": 21126,
+          "sha256": "74c3c8bbc426de9e3e0bfbbb1fc428ec4f5cf501ad81104a9a26fabdfc6186e3"
+        },
+        "source_documents": {
+          "rows": 1125,
+          "sha256": "d2a956d577b177d2af8f1a3fc176b3e17bc775bf0a504d53bab55fbab9d2a4b1"
+        }
+      },
+      "index_bytes": 62455808,
+      "logical": {
+        "chunk_facets": {
+          "rows": 66125,
+          "sha256": "b61e1ea879c5c718d86db2e152234cf50bf97b8bb6c79879b1c81e8f72f8ac2a"
+        },
+        "chunk_fts": {
+          "rows": 21125,
+          "sha256": "fded4d0e50141477cedd5c26493631d585846d2e392a4c74b97472912d01d96e"
+        },
+        "chunk_relations": {
+          "rows": 45000,
+          "sha256": "ff91e8699b94c75ed5f662234b7b86262a76465fe6e4a279a74e70236b139536"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "c653ee5b2bac7a1f2ba072e274581a7d38c5a54c6eb34a6c0b4bc9c2f0d7efc5"
+        },
+        "source_chunks": {
+          "rows": 21125,
+          "sha256": "e1166fa22c2005996b80725c44fc50940545d6237cbfd31f2727cc0f1065869a"
+        },
+        "source_documents": {
+          "rows": 1125,
+          "sha256": "e4fa6057b7e04a7760d2c23b453caf711a387cb84cb692df97c96094030520c1"
+        }
+      },
+      "rebuild": {
+        "after": {
+          "p50_ms": 9209.5485,
+          "p95_ms": 9573.5537,
+          "samples_ms": [
+            9152.4189,
+            9209.5485,
+            9573.5537
+          ]
+        },
+        "before": {
+          "p50_ms": 7795.864500000001,
+          "p95_ms": 7937.8326,
+          "samples_ms": [
+            7559.4874,
+            7795.864500000001,
+            7937.8326
+          ]
+        },
+        "pairs": 3
+      },
+      "sections_per_source": 20,
+      "single_source_changed_then_full_rebuild": {
+        "after": {
+          "p50_ms": 8565.0518,
+          "p95_ms": 9115.3522,
+          "samples_ms": [
+            8148.492700000001,
+            8565.0518,
+            9115.3522
+          ]
+        },
+        "before": {
+          "p50_ms": 7836.5396,
+          "p95_ms": 7865.53,
+          "samples_ms": [
+            6985.8452,
+            7836.5396,
+            7865.53
+          ]
+        },
+        "pairs": 3
+      },
+      "sources": 1000
+    }
+  ],
+  "kind": "native_rag_rebuild_comparison",
+  "warmups": 1
+}

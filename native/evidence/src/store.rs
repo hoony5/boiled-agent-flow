@@ -155,19 +155,14 @@ fn insert_source(
         params![owner,fields(parsed,"path")?,kind,fields(parsed,"source_sha256")?,parsed["source_bytes"].as_i64(),fields(parsed,"description")?,fields(parsed,"description_origin")?,parsed["metadata"].to_string()])?;
     let source_id = conn.last_insert_rowid();
     stats.sources += 1;
-    let mut previous: Option<String> = None;
-    let mut headings = BTreeMap::<Vec<String>, String>::new();
+    let mut previous = None;
+    let mut headings = BTreeMap::new();
+    let desc = fields(parsed, "description")?;
     for (ordinal, chunk) in arr(parsed, "chunks")?.iter().enumerate() {
-        insert_chunk(
-            conn,
-            source_id,
-            owner,
-            fields(parsed, "description")?,
-            ordinal,
-            chunk,
-            stats,
-        )?;
-        relations(conn, chunk, &mut previous, &mut headings, stats)?;
+        let path: Vec<&str> = Deserialize::deserialize(&chunk["heading_path"])
+            .map_err(|e| format!("invalid_request: {e}"))?;
+        insert_chunk(conn, source_id, owner, desc, ordinal, chunk, &path, stats)?;
+        relations(conn, chunk, path, &mut previous, &mut headings, stats)?;
     }
     Ok(())
 }
@@ -178,11 +173,11 @@ fn insert_chunk(
     desc: &str,
     ordinal: usize,
     c: &Value,
+    headings: &[&str],
     stats: &mut Stats,
 ) -> Result<()> {
     let id = fields(c, "chunk_id")?;
     let content = fields(c, "content")?;
-    let headings: Vec<String> = decode(c["heading_path"].clone())?;
     let facets = c["facets"].as_object().ok_or("invalid_facets")?;
     cached_execute(conn, "INSERT INTO source_chunks (chunk_id,source_id,ordinal,heading_path_json,start_line,end_line,start_char,end_char,start_byte,end_byte,content_sha256,content,facets_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         params![id,source,ordinal as i64,c["heading_path"].to_string(),c["start_line"].as_i64(),c["end_line"].as_i64(),c["start_char"].as_i64(),c["end_char"].as_i64(),c["start_byte"].as_i64(),c["end_byte"].as_i64(),fields(c,"content_sha256")?,content,c["facets"].to_string()])?;
@@ -224,15 +219,15 @@ fn edge(
     stats.relations += 1;
     Ok(())
 }
-fn relations(
+fn relations<'a>(
     conn: &Connection,
-    c: &Value,
-    previous: &mut Option<String>,
-    headings: &mut BTreeMap<Vec<String>, String>,
+    c: &'a Value,
+    path: Vec<&'a str>,
+    previous: &mut Option<&'a str>,
+    headings: &mut BTreeMap<Vec<&'a str>, &'a str>,
     stats: &mut Stats,
 ) -> Result<()> {
     let id = fields(c, "chunk_id")?;
-    let path: Vec<String> = decode(c["heading_path"].clone())?;
     if let Some(before) = previous {
         edge(conn, before, "next_section", Some(id), None, stats)?;
     }
@@ -241,8 +236,8 @@ fn relations(
             edge(conn, id, "parent_section", Some(parent), None, stats)?;
         }
     }
-    headings.entry(path).or_insert_with(|| id.to_owned());
-    *previous = Some(id.to_owned());
+    headings.entry(path).or_insert(id);
+    *previous = Some(id);
     let content = fields(c, "content")?;
     let refs: BTreeSet<_> = REFERENCE
         .find_iter(content)

@@ -1,0 +1,213 @@
+{
+  "build_ms": 32298.8327,
+  "cases": [
+    {
+      "count": 256,
+      "legacy": {
+        "p50_ms": 6173.7235,
+        "p95_ms": 6685.5822,
+        "samples_ms": [
+          6084.356599999999,
+          6173.7235,
+          6685.5822
+        ]
+      },
+      "plans": [
+        [
+          "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+          "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+          "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+          "USE TEMP B-TREE FOR ORDER BY"
+        ],
+        [
+          "SCAN chunk_fts VIRTUAL TABLE INDEX 32:rM6",
+          "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+          "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)"
+        ]
+      ],
+      "query": "broad",
+      "rank_exact": true,
+      "rank_match": {
+        "p50_ms": 4092.2082,
+        "p95_ms": 4302.8993,
+        "samples_ms": [
+          3979.6384,
+          4092.2082,
+          4302.8993
+        ]
+      }
+    },
+    {
+      "count": 256,
+      "legacy": {
+        "p50_ms": 3940.6419,
+        "p95_ms": 4230.3469,
+        "samples_ms": [
+          3842.5190000000002,
+          3940.6419,
+          4230.3469
+        ]
+      },
+      "plans": [
+        [
+          "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+          "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+          "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+          "SEARCH f EXISTS USING COVERING INDEX sqlite_autoindex_chunk_facets_1 (chunk_id=? AND dimension=?)",
+          "USE TEMP B-TREE FOR ORDER BY"
+        ],
+        [
+          "SCAN chunk_fts VIRTUAL TABLE INDEX 32:rM6",
+          "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+          "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+          "SEARCH f EXISTS USING COVERING INDEX sqlite_autoindex_chunk_facets_1 (chunk_id=? AND dimension=?)"
+        ]
+      ],
+      "query": "both",
+      "rank_exact": true,
+      "rank_match": {
+        "p50_ms": 4458.7942,
+        "p95_ms": 4529.432,
+        "samples_ms": [
+          4150.6902,
+          4458.7942,
+          4529.432
+        ]
+      }
+    },
+    {
+      "count": 64,
+      "legacy": {
+        "p50_ms": 1690.4413,
+        "p95_ms": 1860.7866,
+        "samples_ms": [
+          1504.7928000000002,
+          1690.4413,
+          1860.7866
+        ]
+      },
+      "plans": [
+        [
+          "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+          "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+          "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+          "USE TEMP B-TREE FOR ORDER BY"
+        ],
+        [
+          "SCAN chunk_fts VIRTUAL TABLE INDEX 32:rM6",
+          "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+          "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)"
+        ]
+      ],
+      "query": "rare_or_missing",
+      "rank_exact": true,
+      "rank_match": {
+        "p50_ms": 312.844,
+        "p95_ms": 352.1768,
+        "samples_ms": [
+          247.5906,
+          312.844,
+          352.1768
+        ]
+      }
+    }
+  ],
+  "chunks": 1000000,
+  "kind": "synthetic_million_fts",
+  "layout": {
+    "free_pages": 1874,
+    "fts_segments": 9,
+    "live_bytes": 1031241728,
+    "objects": [
+      [
+        "chunk_facets",
+        36651008
+      ],
+      [
+        "chunk_fts_config",
+        4096
+      ],
+      [
+        "chunk_fts_content",
+        351973376
+      ],
+      [
+        "chunk_fts_data",
+        80850944
+      ],
+      [
+        "chunk_fts_docsize",
+        15085568
+      ],
+      [
+        "chunk_fts_idx",
+        20480
+      ],
+      [
+        "chunk_relations",
+        4096
+      ],
+      [
+        "idx_chunk_source",
+        15142912
+      ],
+      [
+        "idx_facet_dimension",
+        20975616
+      ],
+      [
+        "idx_relation_target",
+        4096
+      ],
+      [
+        "idx_source_skill",
+        1060864
+      ],
+      [
+        "index_metadata",
+        4096
+      ],
+      [
+        "source_chunks",
+        419012608
+      ],
+      [
+        "source_documents",
+        7331840
+      ],
+      [
+        "sqlite_autoindex_chunk_facets_1",
+        39030784
+      ],
+      [
+        "sqlite_autoindex_chunk_relations_1",
+        4096
+      ],
+      [
+        "sqlite_autoindex_index_metadata_1",
+        4096
+      ],
+      [
+        "sqlite_autoindex_source_chunks_1",
+        27488256
+      ],
+      [
+        "sqlite_autoindex_source_chunks_2",
+        15142912
+      ],
+      [
+        "sqlite_autoindex_source_documents_1",
+        1445888
+      ],
+      [
+        "sqlite_schema",
+        4096
+      ]
+    ],
+    "page_size": 4096,
+    "pages": 253642
+  },
+  "pairs": 3,
+  "scope": "SQLite-only synthetic rows; no guarded file ingestion or end-to-end retrieval",
+  "sources": 50000
+}

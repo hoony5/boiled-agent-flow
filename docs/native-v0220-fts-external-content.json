@@ -1,0 +1,260 @@
+{
+  "after_bytes": 7344128,
+  "before": {
+    "free_pages": 0,
+    "fts_segments": 1,
+    "live_bytes": 10313728,
+    "objects": [
+      [
+        "chunk_facets",
+        360448
+      ],
+      [
+        "chunk_fts_config",
+        4096
+      ],
+      [
+        "chunk_fts_content",
+        3526656
+      ],
+      [
+        "chunk_fts_data",
+        815104
+      ],
+      [
+        "chunk_fts_docsize",
+        147456
+      ],
+      [
+        "chunk_fts_idx",
+        4096
+      ],
+      [
+        "chunk_relations",
+        4096
+      ],
+      [
+        "idx_chunk_source",
+        135168
+      ],
+      [
+        "idx_facet_dimension",
+        204800
+      ],
+      [
+        "idx_relation_target",
+        4096
+      ],
+      [
+        "idx_source_skill",
+        16384
+      ],
+      [
+        "index_metadata",
+        4096
+      ],
+      [
+        "source_chunks",
+        4194304
+      ],
+      [
+        "source_documents",
+        77824
+      ],
+      [
+        "sqlite_autoindex_chunk_facets_1",
+        385024
+      ],
+      [
+        "sqlite_autoindex_chunk_relations_1",
+        4096
+      ],
+      [
+        "sqlite_autoindex_index_metadata_1",
+        4096
+      ],
+      [
+        "sqlite_autoindex_source_chunks_1",
+        266240
+      ],
+      [
+        "sqlite_autoindex_source_chunks_2",
+        135168
+      ],
+      [
+        "sqlite_autoindex_source_documents_1",
+        16384
+      ],
+      [
+        "sqlite_schema",
+        4096
+      ]
+    ],
+    "page_size": 4096,
+    "pages": 2518
+  },
+  "cases": [
+    {
+      "exact": true,
+      "external_content": {
+        "p50_ms": 58.655300000000004,
+        "p95_ms": 69.1318,
+        "samples_ms": [
+          43.9935,
+          58.1469,
+          58.655300000000004,
+          61.7751,
+          69.1318
+        ]
+      },
+      "legacy": {
+        "p50_ms": 55.5097,
+        "p95_ms": 64.1421,
+        "samples_ms": [
+          47.7717,
+          54.461299999999994,
+          55.5097,
+          62.9802,
+          64.1421
+        ]
+      },
+      "query": "broad"
+    },
+    {
+      "exact": true,
+      "external_content": {
+        "p50_ms": 55.7483,
+        "p95_ms": 57.9122,
+        "samples_ms": [
+          41.0007,
+          49.482400000000005,
+          55.7483,
+          57.5196,
+          57.9122
+        ]
+      },
+      "legacy": {
+        "p50_ms": 50.9877,
+        "p95_ms": 55.7412,
+        "samples_ms": [
+          46.174,
+          50.5836,
+          50.9877,
+          53.9771,
+          55.7412
+        ]
+      },
+      "query": "owner_filtered"
+    },
+    {
+      "exact": true,
+      "external_content": {
+        "p50_ms": 57.613,
+        "p95_ms": 69.0993,
+        "samples_ms": [
+          52.8011,
+          57.2997,
+          57.613,
+          67.9049,
+          69.0993
+        ]
+      },
+      "legacy": {
+        "p50_ms": 54.027,
+        "p95_ms": 60.315599999999996,
+        "samples_ms": [
+          42.842,
+          48.3151,
+          54.027,
+          54.3962,
+          60.315599999999996
+        ]
+      },
+      "query": "dimension_filtered"
+    },
+    {
+      "exact": true,
+      "external_content": {
+        "p50_ms": 45.1113,
+        "p95_ms": 48.448,
+        "samples_ms": [
+          37.7423,
+          43.1717,
+          45.1113,
+          48.4257,
+          48.448
+        ]
+      },
+      "legacy": {
+        "p50_ms": 41.9292,
+        "p95_ms": 46.887699999999995,
+        "samples_ms": [
+          34.6883,
+          40.7282,
+          41.9292,
+          43.5767,
+          46.887699999999995
+        ]
+      },
+      "query": "both"
+    },
+    {
+      "exact": true,
+      "external_content": {
+        "p50_ms": 45.6101,
+        "p95_ms": 49.854299999999995,
+        "samples_ms": [
+          42.9292,
+          44.1121,
+          45.6101,
+          46.977,
+          49.854299999999995
+        ]
+      },
+      "legacy": {
+        "p50_ms": 42.511599999999994,
+        "p95_ms": 46.496900000000004,
+        "samples_ms": [
+          39.544999999999995,
+          40.0399,
+          42.511599999999994,
+          46.3118,
+          46.496900000000004
+        ]
+      },
+      "query": "ties_limit_1"
+    },
+    {
+      "exact": true,
+      "external_content": {
+        "p50_ms": 14.0063,
+        "p95_ms": 16.0335,
+        "samples_ms": [
+          13.4824,
+          13.946200000000001,
+          14.0063,
+          14.3087,
+          16.0335
+        ]
+      },
+      "legacy": {
+        "p50_ms": 15.928,
+        "p95_ms": 21.776699999999998,
+        "samples_ms": [
+          13.6981,
+          13.9946,
+          15.928,
+          17.0186,
+          21.776699999999998
+        ]
+      },
+      "query": "rare_or_missing"
+    }
+  ],
+  "chunks": 10000,
+  "external_rebuild_ms": 72.713,
+  "kind": "synthetic_external_content_fts",
+  "projection_mismatch_rows": 0,
+  "scope": "isolated synthetic prototype, not a production index migration",
+  "sources": 500
+}
