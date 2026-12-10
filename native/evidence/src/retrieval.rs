@@ -283,14 +283,22 @@ pub fn candidates(
     if tokens.is_empty() {
         return Ok(vec![]);
     }
-    let mut q=format!("SELECT {COLUMNS},bm25(chunk_fts,0,3,2,2,1,1) AS rank FROM chunk_fts JOIN source_chunks c ON c.chunk_id=chunk_fts.chunk_id JOIN source_documents s ON s.id=c.source_id WHERE chunk_fts MATCH ? ");
+    let format = store::candidate_format(conn)?;
+    let join = match format {
+        store::Format::V1 => "c.chunk_id=chunk_fts.chunk_id",
+        store::Format::V2 => "c.chunk_row=chunk_fts.rowid",
+    };
+    let mut q=format!("SELECT {COLUMNS},bm25(chunk_fts,0,3,2,2,1,1) AS rank FROM chunk_fts JOIN source_chunks c ON {join} JOIN source_documents s ON s.id=c.source_id WHERE chunk_fts MATCH ? ");
     if !dims.is_empty() {
         q+=&format!("AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ({})) ",placeholders(dims.len()));
     }
     if !owners.is_empty() {
         q += &format!("AND s.skill_name IN ({}) ", placeholders(owners.len()));
     }
-    q += "ORDER BY rank LIMIT ?";
+    q += match format {
+        store::Format::V1 => "ORDER BY rank LIMIT ?",
+        store::Format::V2 => "ORDER BY rank,chunk_fts.rowid LIMIT ?",
+    };
     let match_query = tokens
         .iter()
         .map(|t| format!("\"{}\"", t.replace('"', "")))

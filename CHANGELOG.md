@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add explicit native RAG store v2 using external-content FTS and canonical integer rowids, preserve default v1 and reject cross-format overwrite. Validate v2 schema/metadata and external-content integrity. Fix named CLI same-source guard summaries. See [v2 implementation and verification](docs/native-v0220-rag-v2-verification.md).
+
 - Index Ballistic topological ordering, enable an exact integer fast path only in Evidence's arbitrary-precision JSON mode, and borrow complete SSE transport lines using the existing locked memchr package. Record [native hotpaths, stable FTS v2 and verified cache experiments](docs/native-v0220-native-hotpaths-verification.md). Production index format remains unchanged.
 
 - Use indexed fixed-array bounded Ballistic search with identical lexical traversal, node budget and witnesses. Borrow RAG heading paths and preserve exact ASCII/Unicode offsets. Record [FTS layout, million-chunk scale, rebuild and Ballistic measurements](docs/native-v0220-fts-ballistic-verification.md). Experimental FTS query/schema changes remain unadopted.

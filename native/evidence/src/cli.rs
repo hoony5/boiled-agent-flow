@@ -13,6 +13,7 @@ use std::{
 
 const HELP: &str = "boiled-evidence [JSON stdin]\n\
     boiled-evidence rag build --db FILE --source FILE... [--root DIR...]\n\
+    boiled-evidence rag build-v2 --db FILE --source FILE... [--root DIR...]\n\
     boiled-evidence rag search --db FILE --query TEXT [--root DIR...] [--owner NAME...] [--dimension NAME...] [--alias TERM...] [--ignore-term TERM...] [--budget-bytes N] [--full-content]\n\
     boiled-evidence rag verify --db FILE [--root DIR...]\n\
     boiled-evidence rag info --db FILE\n\
@@ -102,12 +103,20 @@ fn brief(hit: &Value) -> Result<Value> {
         "source_sha256",
         "content_sha256",
         "retrieval_score",
-        "matched_terms",
     ] {
         out.insert(
             key.into(),
             hit.get(key).ok_or("invalid_search_hit")?.clone(),
         );
+    }
+    if let Some(terms) = hit.get("matched_terms") {
+        out.insert("matched_terms".into(), terms.clone());
+    } else if hit["selection_reason"] == "same_source_guard" {
+        // Guards are chosen for source constraints, not lexical matches.
+        out.insert("matched_terms".into(), json!([]));
+        out.insert("selection_reason".into(), json!("same_source_guard"));
+    } else {
+        return Err("invalid_search_hit".into());
     }
     let preview: String = fields(hit, "content")?.chars().take(180).collect();
     out.insert("preview".into(), json!(preview));
@@ -116,7 +125,7 @@ fn brief(hit: &Value) -> Result<Value> {
 fn rag(args: &[String]) -> Result<Value> {
     let (action, args) = args.split_first().ok_or("missing_rag_action")?;
     let (allowed, repeats, full): (&[&str], &[&str], bool) = match action.as_str() {
-        "build" => (
+        "build" | "build-v2" => (
             &["--db", "--source", "--root"],
             &["--source", "--root"],
             false,
@@ -149,14 +158,18 @@ fn rag(args: &[String]) -> Result<Value> {
     let db = PathBuf::from(o.required("--db")?);
     let roots = o.paths("--root");
     match action.as_str() {
-        "build" => {
+        "build" | "build-v2" => {
             let paths = o.paths("--source");
             require(
                 !paths.is_empty() && paths.len() <= 50_000,
                 "evidence_rag_sources_required_or_limit",
             )?;
             let entries = paths.into_iter().map(entry).collect::<Result<_>>()?;
-            store::rebuild(&db, entries, &roots)
+            if action == "build-v2" {
+                store::rebuild_v2(&db, entries, &roots)
+            } else {
+                store::rebuild(&db, entries, &roots)
+            }
         }
         "search" => {
             let budget = o

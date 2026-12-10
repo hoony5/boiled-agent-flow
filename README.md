@@ -137,6 +137,7 @@ Run the built binaries from the repository root (append .exe on Windows). The na
 ~~~sh
 native/evidence/target/release/boiled-evidence --help
 native/evidence/target/release/boiled-evidence rag build --db local-output/index.sqlite3 --root skills --source skills/ballistic/SKILL.md
+native/evidence/target/release/boiled-evidence rag build-v2 --db local-output/index-v2.sqlite3 --root skills --source skills/ballistic/SKILL.md
 native/evidence/target/release/boiled-evidence rag search --db local-output/index.sqlite3 --root skills --query "Ballistic execution"
 native/evidence/target/release/boiled-evidence rag verify --db local-output/index.sqlite3 --root skills
 native/evidence/target/release/boiled-evidence qa counts --report report.xml --format junit
@@ -144,6 +145,8 @@ native/evidence/target/release/boiled-evidence artifact --run local-run --relati
 native/evidence/target/release/boiled-evidence fixture --out local-fixture
 native/evidence/target/release/boiled-evidence compare --suite local-fixture/suite.json --suite-sha256 EXPECTED_SHA256
 ~~~
+
+`rag build` remains the v1 default. `rag build-v2` creates a separate external-content index using integer rowids; both support search, info and verify. Cross-format overwrite is rejected. See [v2 compatibility and measurements](docs/native-v0220-rag-v2-verification.md).
 
 Obtain the expected suite SHA-256 from a trusted receipt, not an untrusted replacement. Fixture evaluation is synthetic and local.
 

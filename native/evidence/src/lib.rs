@@ -343,6 +343,11 @@ pub fn execute(mut request: Value) -> Result<Value> {
             decode(v["entries"].clone())?,
             &roots(&v["roots"])?,
         ),
+        "rag_build_v2" => store::rebuild_v2(
+            Path::new(fields(v, "db")?),
+            decode(v["entries"].clone())?,
+            &roots(&v["roots"])?,
+        ),
         "rag_search" => retrieval::search(decode(request)?),
         "rag_verify" => store::verify(Path::new(fields(v, "db")?), &roots(&v["roots"])?),
         "rag_info" => store::info(Path::new(fields(v, "db")?)),

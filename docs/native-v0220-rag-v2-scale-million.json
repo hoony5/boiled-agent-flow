@@ -1,0 +1,168 @@
+{
+  "build_ms": [
+    455222.42590000003,
+    433681.6614
+  ],
+  "build_observations_per_format": 1,
+  "build_receipt": {
+    "chunks": 1000000,
+    "facets": 1924000,
+    "relations": 999000,
+    "skills": 1000,
+    "skipped_references": 0,
+    "sources": 1000,
+    "status": "rebuilt"
+  },
+  "chunks": 1000000,
+  "index_bytes": [
+    1804906496,
+    1649586176
+  ],
+  "kind": "real_guarded_file_rag_v2_scale",
+  "logical_digest_check_ms": 10737.1206,
+  "logical_digests": {
+    "chunk_facets": {
+      "rows": 1924000,
+      "sha256": "45733b59db9f612482a83b468c3eb3bf4ea697cc9dd4f67a72e7ed3fba051817"
+    },
+    "chunk_fts": {
+      "rows": 1000000,
+      "sha256": "45acfa3094f386204ebb6088ba439feea9b1bcc16790ef19c86c0fb143f83408"
+    },
+    "chunk_relations": {
+      "rows": 999000,
+      "sha256": "5af8515d0c3eed1d21d80389178775c4ae92d73255ea1661257e51b729a849da"
+    },
+    "shared_metadata": {
+      "rows": 3,
+      "sha256": "ea172dcd0030826252a50424ed735f9ecc0d850558caed0824c8ecdfcd31bb81"
+    },
+    "source_chunks": {
+      "rows": 1000000,
+      "sha256": "3099b34f496ef171f1b557644ea990a8dd9c5a978b1bfb8faec256f1e14a13ba"
+    },
+    "source_documents": {
+      "rows": 1000,
+      "sha256": "10c7c068e96534407b8873bbb54c074976e33473c2b2e25aa705d91260ddb0a4"
+    }
+  },
+  "new_sha256": "2d3461c5cceee88d37ef3fa682f2d6ec25e9284366a0854785efaffc2fc2df7b",
+  "old_reader_rejected_v2": true,
+  "old_sha256": "143fbd168812cf36f39e21dcdb3dedb509e98b6192bb0af4202d7a8d71ec361c",
+  "pairs": 3,
+  "queries": [
+    {
+      "complete_response_equal": true,
+      "query": "broad",
+      "v1": {
+        "p50_ms": 20286.334499999997,
+        "p95_ms": 21006.817000000003,
+        "samples_ms": [
+          19379.9051,
+          20286.334499999997,
+          21006.817000000003
+        ]
+      },
+      "v1_candidates": 256,
+      "v1_selected": 52,
+      "v2": {
+        "p50_ms": 2517.4252,
+        "p95_ms": 2683.4606,
+        "samples_ms": [
+          1789.9831000000001,
+          2517.4252,
+          2683.4606
+        ]
+      },
+      "v2_candidates": 256,
+      "v2_selected": 52
+    },
+    {
+      "complete_response_equal": true,
+      "query": "owner_filtered",
+      "v1": {
+        "p50_ms": 17949.5286,
+        "p95_ms": 18220.268399999997,
+        "samples_ms": [
+          17840.5018,
+          17949.5286,
+          18220.268399999997
+        ]
+      },
+      "v1_candidates": 256,
+      "v1_selected": 52,
+      "v2": {
+        "p50_ms": 958.1916,
+        "p95_ms": 1187.8522,
+        "samples_ms": [
+          867.7166,
+          958.1916,
+          1187.8522
+        ]
+      },
+      "v2_candidates": 256,
+      "v2_selected": 52
+    },
+    {
+      "complete_response_equal": true,
+      "query": "both",
+      "v1": {
+        "p50_ms": 18307.3868,
+        "p95_ms": 18607.6224,
+        "samples_ms": [
+          17723.4418,
+          18307.3868,
+          18607.6224
+        ]
+      },
+      "v1_candidates": 0,
+      "v1_selected": 0,
+      "v2": {
+        "p50_ms": 1235.4179000000001,
+        "p95_ms": 1297.8834,
+        "samples_ms": [
+          1048.7438,
+          1235.4179000000001,
+          1297.8834
+        ]
+      },
+      "v2_candidates": 0,
+      "v2_selected": 0
+    },
+    {
+      "complete_response_equal": true,
+      "query": "rare",
+      "v1": {
+        "p50_ms": 369.2387,
+        "p95_ms": 450.01259999999996,
+        "samples_ms": [
+          343.715,
+          369.2387,
+          450.01259999999996
+        ]
+      },
+      "v1_candidates": 256,
+      "v1_selected": 51,
+      "v2": {
+        "p50_ms": 192.92680000000001,
+        "p95_ms": 210.1644,
+        "samples_ms": [
+          172.5961,
+          192.92680000000001,
+          210.1644
+        ]
+      },
+      "v2_candidates": 256,
+      "v2_selected": 51
+    }
+  ],
+  "scope": "real temporary generated Markdown files, guarded ingest and verify, fresh v1/v2 databases; no external production data or model calls",
+  "sections_per_source": 1000,
+  "source_bytes": 53675000,
+  "sources": 1000,
+  "verification_ms": [
+    614.4633,
+    616.4635000000001
+  ],
+  "warmups": 1
+}

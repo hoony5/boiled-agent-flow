@@ -11,6 +11,143 @@ use std::{
 };
 pub const VERSION: &str = "agent-flow-skill-rag-store.v1";
 const SCHEMA: &str = include_str!("../schema.sql");
+pub const VERSION_V2: &str = "agent-flow-skill-rag-store.v2";
+const SCHEMA_V2: &str = include_str!("../schema_v2.sql");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Format {
+    V1,
+    V2,
+}
+impl Format {
+    fn version(self) -> &'static str {
+        match self {
+            Self::V1 => VERSION,
+            Self::V2 => VERSION_V2,
+        }
+    }
+    fn schema(self) -> &'static str {
+        match self {
+            Self::V1 => SCHEMA,
+            Self::V2 => SCHEMA_V2,
+        }
+    }
+    fn schema_pin(self) -> String {
+        match self {
+            Self::V1 => sha(SCHEMA.as_bytes()),
+            // A portable pin independent of the checkout newline policy.
+            Self::V2 => sha(SCHEMA_V2.replace("\r\n", "\n").as_bytes()),
+        }
+    }
+}
+
+fn read_metadata(conn: &Connection, name: &str) -> Result<String> {
+    sql(conn.query_row(
+        "SELECT value FROM index_metadata WHERE name=?",
+        [name],
+        |r| r.get(0),
+    ))
+}
+
+fn schema_shape(conn: &Connection) -> Result<String> {
+    let mut statement = sql(conn.prepare(
+        "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY type,name",
+    ))?;
+    let mut rows = sql(statement.query([]))?;
+    let mut shape = Vec::new();
+    while let Some(row) = sql(rows.next())? {
+        let definition: String = sql(row.get(3))?;
+        shape.push((
+            sql(row.get::<_, String>(0))?,
+            sql(row.get::<_, String>(1))?,
+            sql(row.get::<_, String>(2))?,
+            definition.replace("\r\n", "\n"),
+        ));
+    }
+    Ok(sha(json!(shape).to_string().as_bytes()))
+}
+static V2_SHAPE: LazyLock<Result<String>> = LazyLock::new(|| {
+    let conn = sql(Connection::open_in_memory())?;
+    sql(conn.execute_batch(SCHEMA_V2))?;
+    schema_shape(&conn)
+});
+
+fn validate_v2(conn: &Connection) -> Result<()> {
+    for (key, value) in [
+        ("schema_sha256", Format::V2.schema_pin()),
+        ("chunk_version", markdown::VERSION.into()),
+        ("facet_version", markdown::FACET_VERSION.into()),
+    ] {
+        require(
+            read_metadata(conn, key).ok().as_deref() == Some(value.as_str()),
+            "skill_rag_v2_metadata_mismatch",
+        )?;
+    }
+    let expected = V2_SHAPE.as_ref().map_err(Clone::clone)?;
+    require(
+        &schema_shape(conn)? == expected,
+        "skill_rag_v2_schema_mismatch",
+    )
+}
+
+fn has_v2_projection(conn: &Connection) -> Result<bool> {
+    sql(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='chunk_projection')",
+        [],
+        |r| r.get(0),
+    ))
+}
+
+fn validated_format(conn: &Connection) -> Result<Format> {
+    match read_metadata(conn, "store_version").ok().as_deref() {
+        Some(VERSION) => {
+            require(
+                !has_v2_projection(conn)?,
+                "skill_rag_index_version_mismatch",
+            )?;
+            Ok(Format::V1)
+        }
+        Some(VERSION_V2) => {
+            validate_v2(conn)?;
+            Ok(Format::V2)
+        }
+        _ => Err("skill_rag_index_version_mismatch".into()),
+    }
+}
+
+// Raw host-owned candidate connections have historically supported an
+// unversioned v1 fixture. A marked v2 store must pass its full format check.
+pub(crate) fn candidate_format(conn: &Connection) -> Result<Format> {
+    if has_v2_projection(conn)? {
+        require(
+            validated_format(conn)? == Format::V2,
+            "skill_rag_index_version_mismatch",
+        )?;
+        Ok(Format::V2)
+    } else if read_metadata(conn, "store_version").ok().as_deref() == Some(VERSION_V2) {
+        // A missing v2 projection is corruption, not a v1 fallback.
+        Err("skill_rag_v2_schema_mismatch".into())
+    } else {
+        Ok(Format::V1)
+    }
+}
+
+fn check_v2(conn: &Connection) -> Result<()> {
+    validate_v2(conn)?;
+    let missing: i64 = sql(conn.query_row(
+        "SELECT count(*) FROM source_chunks c LEFT JOIN chunk_projection p ON p.rowid=c.chunk_row WHERE p.rowid IS NULL",
+        [], |r|r.get(0),
+    ))?;
+    require(missing == 0, "skill_rag_v2_projection_missing")?;
+    // With external content, rank=1 also checks the actual indexed tokens
+    // against the canonical content view, not merely the FTS shadow tables.
+    sql(conn.execute(
+        "INSERT INTO chunk_fts(chunk_fts,rank) VALUES ('integrity-check',1)",
+        [],
+    ))?;
+    Ok(())
+}
+
 static REFERENCE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:references|scripts|assets)/[A-Za-z0-9_./~+\-]+").unwrap());
 #[derive(Debug, Deserialize)]
@@ -52,24 +189,47 @@ fn target(path: &Path) -> Result<PathBuf> {
     }
 }
 pub fn rebuild(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Value> {
+    rebuild_format(db, entries, roots, Format::V1)
+}
+
+/// Explicitly create or rebuild v2. Never overwrite a v1 or unrelated file.
+pub fn rebuild_v2(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Value> {
+    rebuild_format(db, entries, roots, Format::V2)
+}
+
+fn rebuild_format(
+    db: &Path,
+    entries: Vec<Entry>,
+    roots: &[PathBuf],
+    format: Format,
+) -> Result<Value> {
     require(entries.len() <= 50_000, "evidence_rag_source_count_limit")?;
     let dest = target(db)?;
     let replacing = dest.exists();
     if replacing {
-        require(open(&dest).is_ok(), "skill_rag_refuse_overwrite_non_index")?;
+        require(
+            open(&dest).and_then(|c| validated_format(&c)).ok() == Some(format),
+            "skill_rag_refuse_overwrite_non_index",
+        )?;
     }
     let candidate = io(tempfile::Builder::new()
         .prefix(".evidence-build-")
         .tempfile_in(dest.parent().unwrap()))?
     .into_temp_path();
     let mut conn = sql(Connection::open(&candidate))?;
-    sql(conn.execute_batch(SCHEMA))?;
-    let stats = ingest(&mut conn, entries, roots)?;
+    sql(conn.execute_batch(format.schema()))?;
+    let stats = ingest(&mut conn, entries, roots, format)?;
     check(&conn)?;
+    if format == Format::V2 {
+        check_v2(&conn)?;
+    }
     sql(conn.close().map_err(|(_, e)| e))?;
     require(!linked(&dest)?, "skill_rag_database_path_unsafe")?;
     if replacing {
-        require(open(&dest).is_ok(), "skill_rag_refuse_overwrite_non_index")?;
+        require(
+            open(&dest).and_then(|c| validated_format(&c)).ok() == Some(format),
+            "skill_rag_refuse_overwrite_non_index",
+        )?;
         candidate.persist(&dest).map_err(|e| e.to_string())?;
     } else {
         candidate
@@ -81,23 +241,34 @@ pub fn rebuild(db: &Path, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Valu
     result["database"] = json!(display(&dest)?);
     Ok(result)
 }
-fn ingest(conn: &mut Connection, entries: Vec<Entry>, roots: &[PathBuf]) -> Result<Stats> {
+fn ingest(
+    conn: &mut Connection,
+    entries: Vec<Entry>,
+    roots: &[PathBuf],
+    format: Format,
+) -> Result<Stats> {
     let roots = Roots::new(roots)?;
     let tx = sql(conn.transaction())?;
     let mut stats = Stats::default();
     for entry in entries {
         require(!entry.name.is_empty(), "evidence_rag_owner_required")?;
         let parsed = markdown::parse_guarded(&entry.path, entry.sha256.as_deref(), &roots)?;
-        insert_source(&tx, &parsed, &entry.name, "skill", &mut stats)?;
+        insert_source(&tx, &parsed, &entry.name, "skill", &mut stats, format)?;
         stats.skills += 1;
         stats.skipped_references += entry.skipped_references;
-        attachments(&tx, &entry, &roots, &mut stats)?;
+        attachments(&tx, &entry, &roots, &mut stats, format)?;
     }
-    metadata(&tx, &stats)?;
+    metadata(&tx, &stats, format)?;
     sql(tx.commit())?;
     Ok(stats)
 }
-fn attachments(conn: &Connection, entry: &Entry, roots: &Roots, stats: &mut Stats) -> Result<()> {
+fn attachments(
+    conn: &Connection,
+    entry: &Entry,
+    roots: &Roots,
+    stats: &mut Stats,
+    format: Format,
+) -> Result<()> {
     if entry.references.is_empty() {
         return Ok(());
     }
@@ -134,6 +305,7 @@ fn attachments(conn: &Connection, entry: &Entry, roots: &Roots, stats: &mut Stat
                 &entry.name,
                 if script { "script" } else { "reference" },
                 stats,
+                format,
             )?,
             Err(e) if e.contains("outside_allowed_roots") => return Err(e),
             Err(_) => stats.skipped_references += 1,
@@ -150,6 +322,7 @@ fn insert_source(
     owner: &str,
     kind: &str,
     stats: &mut Stats,
+    format: Format,
 ) -> Result<()> {
     cached_execute(conn, "INSERT INTO source_documents (skill_name,source_path,kind,source_sha256,source_bytes,description,description_origin,metadata_json) VALUES (?,?,?,?,?,?,?,?)",
         params![owner,fields(parsed,"path")?,kind,fields(parsed,"source_sha256")?,parsed["source_bytes"].as_i64(),fields(parsed,"description")?,fields(parsed,"description_origin")?,parsed["metadata"].to_string()])?;
@@ -161,7 +334,9 @@ fn insert_source(
     for (ordinal, chunk) in arr(parsed, "chunks")?.iter().enumerate() {
         let path: Vec<&str> = Deserialize::deserialize(&chunk["heading_path"])
             .map_err(|e| format!("invalid_request: {e}"))?;
-        insert_chunk(conn, source_id, owner, desc, ordinal, chunk, &path, stats)?;
+        insert_chunk(
+            conn, source_id, owner, desc, ordinal, chunk, &path, stats, format,
+        )?;
         relations(conn, chunk, path, &mut previous, &mut headings, stats)?;
     }
     Ok(())
@@ -175,6 +350,7 @@ fn insert_chunk(
     c: &Value,
     headings: &[&str],
     stats: &mut Stats,
+    format: Format,
 ) -> Result<()> {
     let id = fields(c, "chunk_id")?;
     let content = fields(c, "content")?;
@@ -187,11 +363,26 @@ fn insert_chunk(
         .filter(|n| facets.contains_key(*n))
         .collect::<Vec<_>>()
         .join(" ");
-    cached_execute(
-        conn,
-        "INSERT INTO chunk_fts VALUES (?,?,?,?,?,?)",
-        params![id, owner, desc, headings.join(" / "), names, content],
-    )?;
+    let heading = headings.join(" / ");
+    match format {
+        Format::V1 => {
+            cached_execute(
+                conn,
+                "INSERT INTO chunk_fts VALUES (?,?,?,?,?,?)",
+                params![id, owner, desc, heading, names, content],
+            )?;
+        }
+        Format::V2 => {
+            let rowid = conn.last_insert_rowid();
+            cached_execute(
+                conn,
+                "INSERT INTO chunk_projection VALUES (?,?,?)",
+                params![rowid, heading, names],
+            )?;
+            cached_execute(conn, "INSERT INTO chunk_fts(rowid,chunk_id,skill_name,description,heading,facets,content) VALUES (?,?,?,?,?,?,?)",
+                params![rowid,id,owner,desc,heading,names,content])?;
+        }
+    }
     for (name, evidence) in facets {
         cached_execute(
             conn,
@@ -279,12 +470,12 @@ fn spaced(v: &Value) -> String {
     }
     result
 }
-fn metadata(conn: &Connection, stats: &Stats) -> Result<()> {
+fn metadata(conn: &Connection, stats: &Stats, format: Format) -> Result<()> {
     let values = [
-        ("store_version", VERSION.to_owned()),
+        ("store_version", format.version().to_owned()),
         ("chunk_version", markdown::VERSION.into()),
         ("facet_version", markdown::FACET_VERSION.into()),
-        ("schema_sha256", sha(SCHEMA.as_bytes())),
+        ("schema_sha256", format.schema_pin()),
         ("build_stats", spaced(&json!(stats))),
     ];
     for (name, value) in values {
@@ -312,15 +503,7 @@ pub fn open(db: &Path) -> Result<Connection> {
         db,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
-    let version: std::result::Result<String, _> = conn.query_row(
-        "SELECT value FROM index_metadata WHERE name='store_version'",
-        [],
-        |r| r.get(0),
-    );
-    require(
-        version.ok().as_deref() == Some(VERSION),
-        "skill_rag_index_version_mismatch",
-    )?;
+    validated_format(&conn)?;
     Ok(conn)
 }
 pub fn info(db: &Path) -> Result<Value> {

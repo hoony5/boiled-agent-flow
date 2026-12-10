@@ -49,13 +49,13 @@ fn cached_ingest(
         require(!entry.name.is_empty(), "evidence_rag_owner_required")?;
         let (parsed, hit) = cached_parse(&entry, &roots, cache)?;
         reused += usize::from(hit);
-        insert_source(&tx, &parsed, &entry.name, "skill", &mut stats)?;
+        insert_source(&tx, &parsed, &entry.name, "skill", &mut stats, Format::V1)?;
         stats.skills += 1;
         stats.skipped_references += entry.skipped_references;
         // Declared references are re-read and parsed with the existing code.
-        attachments(&tx, &entry, &roots, &mut stats)?;
+        attachments(&tx, &entry, &roots, &mut stats, Format::V1)?;
     }
-    metadata(&tx, &stats)?;
+    metadata(&tx, &stats, Format::V1)?;
     sql(tx.commit())?;
     Ok((stats, reused))
 }
@@ -115,7 +115,7 @@ fn build(db: &Path, paths: &[PathBuf], root: &Path, cache: Option<&ParsedCache>)
     let (stats, reused) = match cache {
         Some(cache) => cached_ingest(&mut conn, entries(paths), &[root.to_owned()], cache).unwrap(),
         None => (
-            ingest(&mut conn, entries(paths), &[root.to_owned()]).unwrap(),
+            ingest(&mut conn, entries(paths), &[root.to_owned()], Format::V1).unwrap(),
             0,
         ),
     };

@@ -1,0 +1,200 @@
+{
+  "build_ms": [
+    32902.484200000006,
+    34131.7929
+  ],
+  "build_observations_per_format": 1,
+  "build_receipt": {
+    "chunks": 100000,
+    "facets": 192400,
+    "relations": 99900,
+    "skills": 100,
+    "skipped_references": 0,
+    "sources": 100,
+    "status": "rebuilt"
+  },
+  "chunks": 100000,
+  "index_bytes": [
+    179896320,
+    164356096
+  ],
+  "kind": "real_guarded_file_rag_v2_scale",
+  "logical_digest_check_ms": 1518.4929,
+  "logical_digests": {
+    "chunk_facets": {
+      "rows": 192400,
+      "sha256": "4092db6d6a66058570bf9a806b43e5adc900790cc6e43d2c823919d98b168d50"
+    },
+    "chunk_fts": {
+      "rows": 100000,
+      "sha256": "a915160b3683ab2108ae518565d19b12b0191fb2ac6216e4806cb083773462d3"
+    },
+    "chunk_relations": {
+      "rows": 99900,
+      "sha256": "5f5f91742797602287cd4275b10fd70e6b812b00ebc25e8840abebc393e5c27a"
+    },
+    "shared_metadata": {
+      "rows": 3,
+      "sha256": "2181586507bed40914d4be62084b27f3982edffb6c675c718abc21a84120e965"
+    },
+    "source_chunks": {
+      "rows": 100000,
+      "sha256": "45411512a4672060b9f759f052f00da82afcb5575241291c744409b8454af16c"
+    },
+    "source_documents": {
+      "rows": 100,
+      "sha256": "b4f3b4074ef7f41196853de6cc76bf4e33b1167d6998c6514dfd3e21a4f43473"
+    }
+  },
+  "new_sha256": "2d3461c5cceee88d37ef3fa682f2d6ec25e9284366a0854785efaffc2fc2df7b",
+  "old_reader_rejected_v2": true,
+  "old_sha256": "143fbd168812cf36f39e21dcdb3dedb509e98b6192bb0af4202d7a8d71ec361c",
+  "pairs": 7,
+  "queries": [
+    {
+      "complete_response_equal": true,
+      "query": "broad",
+      "v1": {
+        "p50_ms": 1497.8904,
+        "p95_ms": 1568.847,
+        "samples_ms": [
+          1315.9403,
+          1458.2367000000002,
+          1491.8206,
+          1497.8904,
+          1535.6022999999998,
+          1535.9253,
+          1568.847
+        ]
+      },
+      "v1_candidates": 256,
+      "v1_selected": 52,
+      "v2": {
+        "p50_ms": 368.5642,
+        "p95_ms": 420.195,
+        "samples_ms": [
+          313.78869999999995,
+          340.03299999999996,
+          355.593,
+          368.5642,
+          375.0347,
+          376.5191,
+          420.195
+        ]
+      },
+      "v2_candidates": 256,
+      "v2_selected": 52
+    },
+    {
+      "complete_response_equal": true,
+      "query": "owner_filtered",
+      "v1": {
+        "p50_ms": 1268.4927,
+        "p95_ms": 1355.51,
+        "samples_ms": [
+          1160.673,
+          1262.2321000000002,
+          1263.5129,
+          1268.4927,
+          1295.1437,
+          1353.5512,
+          1355.51
+        ]
+      },
+      "v1_candidates": 256,
+      "v1_selected": 52,
+      "v2": {
+        "p50_ms": 180.6738,
+        "p95_ms": 208.6801,
+        "samples_ms": [
+          146.5525,
+          160.992,
+          163.61790000000002,
+          180.6738,
+          192.1036,
+          196.74620000000002,
+          208.6801
+        ]
+      },
+      "v2_candidates": 256,
+      "v2_selected": 52
+    },
+    {
+      "complete_response_equal": true,
+      "query": "both",
+      "v1": {
+        "p50_ms": 1237.637,
+        "p95_ms": 1286.9199,
+        "samples_ms": [
+          1031.8527,
+          1134.7359,
+          1214.6603,
+          1237.637,
+          1244.2896,
+          1278.7679,
+          1286.9199
+        ]
+      },
+      "v1_candidates": 0,
+      "v1_selected": 0,
+      "v2": {
+        "p50_ms": 165.43179999999998,
+        "p95_ms": 186.8631,
+        "samples_ms": [
+          126.80199999999999,
+          154.0225,
+          155.2951,
+          165.43179999999998,
+          180.1338,
+          185.7427,
+          186.8631
+        ]
+      },
+      "v2_candidates": 0,
+      "v2_selected": 0
+    },
+    {
+      "complete_response_equal": true,
+      "query": "rare",
+      "v1": {
+        "p50_ms": 119.71940000000001,
+        "p95_ms": 131.1371,
+        "samples_ms": [
+          98.6755,
+          112.5854,
+          117.287,
+          119.71940000000001,
+          126.9371,
+          128.8802,
+          131.1371
+        ]
+      },
+      "v1_candidates": 256,
+      "v1_selected": 51,
+      "v2": {
+        "p50_ms": 89.3667,
+        "p95_ms": 98.6616,
+        "samples_ms": [
+          81.5924,
+          83.857,
+          87.1883,
+          89.3667,
+          94.481,
+          98.0691,
+          98.6616
+        ]
+      },
+      "v2_candidates": 256,
+      "v2_selected": 51
+    }
+  ],
+  "scope": "real temporary generated Markdown files, guarded ingest and verify, fresh v1/v2 databases; no external production data or model calls",
+  "sections_per_source": 1000,
+  "source_bytes": 5367500,
+  "sources": 100,
+  "verification_ms": [
+    128.03310000000002,
+    132.0702
+  ],
+  "warmups": 1
+}

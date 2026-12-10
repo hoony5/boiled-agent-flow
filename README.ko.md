@@ -137,6 +137,7 @@ cargo build --release --locked --manifest-path native/process/Cargo.toml
 ~~~sh
 native/evidence/target/release/boiled-evidence --help
 native/evidence/target/release/boiled-evidence rag build --db local-output/index.sqlite3 --root skills --source skills/ballistic/SKILL.md
+native/evidence/target/release/boiled-evidence rag build-v2 --db local-output/index-v2.sqlite3 --root skills --source skills/ballistic/SKILL.md
 native/evidence/target/release/boiled-evidence rag search --db local-output/index.sqlite3 --root skills --query "Ballistic execution"
 native/evidence/target/release/boiled-evidence rag verify --db local-output/index.sqlite3 --root skills
 native/evidence/target/release/boiled-evidence qa counts --report report.xml --format junit
@@ -144,6 +145,8 @@ native/evidence/target/release/boiled-evidence artifact --run local-run --relati
 native/evidence/target/release/boiled-evidence fixture --out local-fixture
 native/evidence/target/release/boiled-evidence compare --suite local-fixture/suite.json --suite-sha256 EXPECTED_SHA256
 ~~~
+
+`rag build`의 기본 형식은 v1이다. `rag build-v2`는 정수 rowid 기반 외부 콘텐츠 인덱스를 별도 생성하며 두 형식 모두 검색·정보·검증을 지원한다. 서로 다른 형식의 덮어쓰기는 거부한다. [v2 호환성 및 실측](docs/native-v0220-rag-v2-verification.md)을 참고한다.
 
 비교용 SHA-256은 신뢰할 수 있는 별도 영수증에서 얻는다. 예제는 로컬 합성 평가이며 모델 호출은 없다.
 
