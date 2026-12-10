@@ -1,0 +1,231 @@
+{
+  "baseline_sha256": "153cdfb8149e3182606aa005059a7e73816695f70ac3d0ed47da7207f384c328",
+  "candidate_sha256": "5ed69fcc8a78fc15a88b3332e17a071abf59d3220628366a3cc717f9cae01f74",
+  "cases": [
+    {
+      "changed_logical": {
+        "chunk_facets": {
+          "rows": 6421,
+          "sha256": "af12e45550307693fac414a953968d236fd3d6baaa74411662bb8f8e696ab07b"
+        },
+        "chunk_fts": {
+          "rows": 2101,
+          "sha256": "9e574940d1023847be040de1d00781f98459122251039ecae78b58e13fff3ed5"
+        },
+        "chunk_projection": {
+          "rows": 2101,
+          "sha256": "3dfe36e52ce4e06120e73fae568b288caab1e9ed2343993787fd05c2490cfaf8"
+        },
+        "chunk_relations": {
+          "rows": 4322,
+          "sha256": "e0d7836e99c45722d3e9290a423480609d2029ea6227ad392ae7432a55a65399"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "bf092a469c13a621f03f8c74accb50610f12c4f5ed875b6b5309dc1653a7a6d5"
+        },
+        "source_chunks": {
+          "rows": 2101,
+          "sha256": "97d69ec182d14e89bd7bf111f8f741711ef37f43d7055583f41c34f78d5db51d"
+        },
+        "source_documents": {
+          "rows": 180,
+          "sha256": "cce8fe9fc876264579504c80f7cecf13fbf9742fefaa34231c71d8cdce01e5c1"
+        }
+      },
+      "index_bytes": 5804032,
+      "logical": {
+        "chunk_facets": {
+          "rows": 6420,
+          "sha256": "4eadfe8ca799a6a67cb4621411415e5002ddb148d64394a222889c3cda48c31c"
+        },
+        "chunk_fts": {
+          "rows": 2100,
+          "sha256": "6674aa65c1d9bc72fe7ee4da1717215a46f0dc06453933b97d3e5eb3af607a5f"
+        },
+        "chunk_projection": {
+          "rows": 2100,
+          "sha256": "af269b909c6c208fde4629b9e43697c4e05836c2cd707ef09c80fadf2845082e"
+        },
+        "chunk_relations": {
+          "rows": 4320,
+          "sha256": "b744f82f2fe06fd725da49c1e14a494ac7311d8a30632cdbdd9d7f399be83611"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "578263d3ca31fc848e4a05027fe3a556eac6491ce3ef17bd3bd54bb575c87d97"
+        },
+        "source_chunks": {
+          "rows": 2100,
+          "sha256": "4751ea12cdbada3090e3c9822a2bced590fe2b62bffbcf662969f9082bd7f5cc"
+        },
+        "source_documents": {
+          "rows": 180,
+          "sha256": "df0937760ebfbe9dd4f7104dc9a347a0d716ffb1e1512bc6c51b4f399ee12225"
+        }
+      },
+      "rebuild": {
+        "after": {
+          "p50_ms": 663.365,
+          "p95_ms": 869.6564,
+          "samples_ms": [
+            625.5679,
+            639.7254999999999,
+            649.1048000000001,
+            663.365,
+            781.3569,
+            786.67,
+            869.6564
+          ]
+        },
+        "before": {
+          "p50_ms": 735.0811,
+          "p95_ms": 823.4455,
+          "samples_ms": [
+            605.3726,
+            705.0235,
+            713.4991,
+            735.0811,
+            738.919,
+            745.4335,
+            823.4455
+          ]
+        },
+        "pairs": 7
+      },
+      "sections_per_source": 12,
+      "single_source_changed_then_full_rebuild": {
+        "after": {
+          "p50_ms": 519.7291,
+          "p95_ms": 520.3074,
+          "samples_ms": [
+            513.6002,
+            519.7291,
+            520.3074
+          ]
+        },
+        "before": {
+          "p50_ms": 548.0408,
+          "p95_ms": 625.0834,
+          "samples_ms": [
+            545.5038,
+            548.0408,
+            625.0834
+          ]
+        },
+        "pairs": 3
+      },
+      "sources": 160
+    },
+    {
+      "changed_logical": {
+        "chunk_facets": {
+          "rows": 66126,
+          "sha256": "6e3edfaac6045214951bd720f6d7931f48750b77725e5783f199400f025680dd"
+        },
+        "chunk_fts": {
+          "rows": 21126,
+          "sha256": "4b051941561c1bb397ba7e6ec1a33c70de9021947d6e54e7c25e0faa164cf408"
+        },
+        "chunk_projection": {
+          "rows": 21126,
+          "sha256": "b7dc09201639ca88102377822e1962fe36919ba1662d3b8a9393c5618f2baad9"
+        },
+        "chunk_relations": {
+          "rows": 45002,
+          "sha256": "ccadbf94265dd3539183d3c12358952d7fceec420585c56819e352c5d5880836"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "69369462842803ed1e8402f66fcb787c7187e19a96cc8be28bd098b98495f7fa"
+        },
+        "source_chunks": {
+          "rows": 21126,
+          "sha256": "31a77486e29c07d516bce8b010400f5118bbdcfce8487c7b6b590276aca29c96"
+        },
+        "source_documents": {
+          "rows": 1125,
+          "sha256": "05da8010ef6c181f60a364308068c69648c57911d953c9adb7d78f5143a4bf66"
+        }
+      },
+      "index_bytes": 58081280,
+      "logical": {
+        "chunk_facets": {
+          "rows": 66125,
+          "sha256": "d3f906fdcbe6587de839ac6fb50c269cf05c7edc641a65fdcf4f62c4bcaa0812"
+        },
+        "chunk_fts": {
+          "rows": 21125,
+          "sha256": "0ec8e90d6d5d926caef2b90f04dfae410fbcbb526b0bae22178f17ed4940be4a"
+        },
+        "chunk_projection": {
+          "rows": 21125,
+          "sha256": "7be275462925bd1f9eb6594f136c3113b8b0bd95336bf057cb8ea06b0dd5c495"
+        },
+        "chunk_relations": {
+          "rows": 45000,
+          "sha256": "236035757b84f0b48ff142381f8fbdc49e5382d3697fe34e71fa9aa17b006530"
+        },
+        "index_metadata": {
+          "rows": 5,
+          "sha256": "8d0b21c99ab3631ba81b2cdbd6c9d7c55de8f760c9e093182c05f5a0e8844e27"
+        },
+        "source_chunks": {
+          "rows": 21125,
+          "sha256": "c2a49d480c5fc3ab4563026ec64b27fbec5765332b63c478a97104679897038e"
+        },
+        "source_documents": {
+          "rows": 1125,
+          "sha256": "a311b4f7411ab5a6371496434cb63772092f4efe3a35905cd969de54a4005991"
+        }
+      },
+      "rebuild": {
+        "after": {
+          "p50_ms": 7360.056799999999,
+          "p95_ms": 7747.2476,
+          "samples_ms": [
+            7313.3675,
+            7360.056799999999,
+            7747.2476
+          ]
+        },
+        "before": {
+          "p50_ms": 8279.914,
+          "p95_ms": 8359.4417,
+          "samples_ms": [
+            8264.9463,
+            8279.914,
+            8359.4417
+          ]
+        },
+        "pairs": 3
+      },
+      "sections_per_source": 20,
+      "single_source_changed_then_full_rebuild": {
+        "after": {
+          "p50_ms": 6228.5199,
+          "p95_ms": 6911.8096,
+          "samples_ms": [
+            5751.0657,
+            6228.5199,
+            6911.8096
+          ]
+        },
+        "before": {
+          "p50_ms": 6984.0021,
+          "p95_ms": 7582.498799999999,
+          "samples_ms": [
+            6343.0755,
+            6984.0021,
+            7582.498799999999
+          ]
+        },
+        "pairs": 3
+      },
+      "sources": 1000
+    }
+  ],
+  "format": "v2",
+  "kind": "native_rag_rebuild_comparison",
+  "warmups": 1
+}

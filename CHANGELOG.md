@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use typed Markdown ingestion and persistent per-transaction prepared statements; reuse integer topology for Ballistic capacity and strictly validate projected SSE summaries. See [typed-ingest and full CLI measurements](docs/native-v0220-typed-ingest-verification.md).
+
 - Add bounded process-local verified v2 rebuild cache for Rust hosts, bulk external-content FTS construction, shorter Markdown parse path, borrowed Ballistic finish IDs and grouped exact SSE sequence tracking. See [rebuild, allocation and compatibility measurements](docs/native-v0220-rebuild-cache-verification.md).
 
 - Add explicit native RAG store v2 using external-content FTS and canonical integer rowids, preserve default v1 and reject cross-format overwrite. Validate v2 schema/metadata and external-content integrity. Fix named CLI same-source guard summaries. See [v2 implementation and verification](docs/native-v0220-rag-v2-verification.md).

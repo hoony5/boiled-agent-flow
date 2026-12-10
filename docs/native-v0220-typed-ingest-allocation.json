@@ -1,0 +1,495 @@
+{
+    "kind":  "typed_wire_and_sse_allocator_comparison",
+    "pairs":  7,
+    "warmups":  1,
+    "baseline_sha256":  "a73d64f238277bce40e3596cda91cf048f39dfa4cb4fe223f105b13c1175c193",
+    "candidate_sha256":  "38f45b4c36a6352fb5d5464459c30578fa92603a659e1f36531bcf59be7c349d",
+    "cases":  [
+                  {
+                      "result_sha256":  "3e66d9a8b6166b87b1491d79f107661b837c0c0dc3c253d886eb3ba4ccbbb0ef",
+                      "before":  [
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  116048,
+                                                                "peak_requested_live_delta":  4712315,
+                                                                "reallocation_calls":  2048,
+                                                                "requested_bytes":  9380903,
+                                                                "retained_requested_live_delta":  4509979
+                                                            },
+                                         "peak_commit_bytes":  10260480,
+                                         "peak_ws_bytes":  14315520
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  116048,
+                                                                "peak_requested_live_delta":  4712315,
+                                                                "reallocation_calls":  2048,
+                                                                "requested_bytes":  9380903,
+                                                                "retained_requested_live_delta":  4509979
+                                                            },
+                                         "peak_commit_bytes":  10088448,
+                                         "peak_ws_bytes":  14123008
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  116048,
+                                                                "peak_requested_live_delta":  4712315,
+                                                                "reallocation_calls":  2048,
+                                                                "requested_bytes":  9380903,
+                                                                "retained_requested_live_delta":  4509979
+                                                            },
+                                         "peak_commit_bytes":  9994240,
+                                         "peak_ws_bytes":  14135296
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  116048,
+                                                                "peak_requested_live_delta":  4712315,
+                                                                "reallocation_calls":  2048,
+                                                                "requested_bytes":  9380903,
+                                                                "retained_requested_live_delta":  4509979
+                                                            },
+                                         "peak_commit_bytes":  10002432,
+                                         "peak_ws_bytes":  14131200
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  116048,
+                                                                "peak_requested_live_delta":  4712315,
+                                                                "reallocation_calls":  2048,
+                                                                "requested_bytes":  9380903,
+                                                                "retained_requested_live_delta":  4509979
+                                                            },
+                                         "peak_commit_bytes":  10006528,
+                                         "peak_ws_bytes":  14143488
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  116048,
+                                                                "peak_requested_live_delta":  4712315,
+                                                                "reallocation_calls":  2048,
+                                                                "requested_bytes":  9380903,
+                                                                "retained_requested_live_delta":  4509979
+                                                            },
+                                         "peak_commit_bytes":  9990144,
+                                         "peak_ws_bytes":  14131200
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  116048,
+                                                                "peak_requested_live_delta":  4712315,
+                                                                "reallocation_calls":  2048,
+                                                                "requested_bytes":  9380903,
+                                                                "retained_requested_live_delta":  4509979
+                                                            },
+                                         "peak_commit_bytes":  9990144,
+                                         "peak_ws_bytes":  14004224
+                                     }
+                                 ],
+                      "case":  "parse",
+                      "after":  [
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  71050,
+                                                               "peak_requested_live_delta":  5002026,
+                                                               "reallocation_calls":  2048,
+                                                               "requested_bytes":  8004013,
+                                                               "retained_requested_live_delta":  5001243
+                                                           },
+                                        "peak_commit_bytes":  10997760,
+                                        "peak_ws_bytes":  15052800
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  71050,
+                                                               "peak_requested_live_delta":  5002026,
+                                                               "reallocation_calls":  2048,
+                                                               "requested_bytes":  8004013,
+                                                               "retained_requested_live_delta":  5001243
+                                                           },
+                                        "peak_commit_bytes":  11128832,
+                                        "peak_ws_bytes":  15089664
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  71050,
+                                                               "peak_requested_live_delta":  5002026,
+                                                               "reallocation_calls":  2048,
+                                                               "requested_bytes":  8004013,
+                                                               "retained_requested_live_delta":  5001243
+                                                           },
+                                        "peak_commit_bytes":  11063296,
+                                        "peak_ws_bytes":  15196160
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  71050,
+                                                               "peak_requested_live_delta":  5002026,
+                                                               "reallocation_calls":  2048,
+                                                               "requested_bytes":  8004013,
+                                                               "retained_requested_live_delta":  5001243
+                                                           },
+                                        "peak_commit_bytes":  11063296,
+                                        "peak_ws_bytes":  15204352
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  71050,
+                                                               "peak_requested_live_delta":  5002026,
+                                                               "reallocation_calls":  2048,
+                                                               "requested_bytes":  8004013,
+                                                               "retained_requested_live_delta":  5001243
+                                                           },
+                                        "peak_commit_bytes":  10850304,
+                                        "peak_ws_bytes":  14872576
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  71050,
+                                                               "peak_requested_live_delta":  5002026,
+                                                               "reallocation_calls":  2048,
+                                                               "requested_bytes":  8004013,
+                                                               "retained_requested_live_delta":  5001243
+                                                           },
+                                        "peak_commit_bytes":  10915840,
+                                        "peak_ws_bytes":  14991360
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  71050,
+                                                               "peak_requested_live_delta":  5002026,
+                                                               "reallocation_calls":  2048,
+                                                               "requested_bytes":  8004013,
+                                                               "retained_requested_live_delta":  5001243
+                                                           },
+                                        "peak_commit_bytes":  11067392,
+                                        "peak_ws_bytes":  15196160
+                                    }
+                                ]
+                  },
+                  {
+                      "result_sha256":  "a6e2d6564f3ac974a476bade42ca9926125573ae0cdc8ee66302f6a5f436f9b0",
+                      "before":  [
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700050,
+                                                                "peak_requested_live_delta":  102628,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  68928291,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  17170432,
+                                         "peak_ws_bytes":  15572992
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700050,
+                                                                "peak_requested_live_delta":  102628,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  68928291,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  17227776,
+                                         "peak_ws_bytes":  15532032
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700050,
+                                                                "peak_requested_live_delta":  102628,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  68928291,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  17178624,
+                                         "peak_ws_bytes":  15572992
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700050,
+                                                                "peak_requested_live_delta":  102628,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  68928291,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  17223680,
+                                         "peak_ws_bytes":  15527936
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700050,
+                                                                "peak_requested_live_delta":  102628,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  68928291,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  17186816,
+                                         "peak_ws_bytes":  15560704
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700050,
+                                                                "peak_requested_live_delta":  102628,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  68928291,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  17186816,
+                                         "peak_ws_bytes":  15564800
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700050,
+                                                                "peak_requested_live_delta":  102628,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  68928291,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  17190912,
+                                         "peak_ws_bytes":  15560704
+                                     }
+                                 ],
+                      "case":  "dense",
+                      "after":  [
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700050,
+                                                               "peak_requested_live_delta":  102628,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  68928291,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  17203200,
+                                        "peak_ws_bytes":  15552512
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700050,
+                                                               "peak_requested_live_delta":  102628,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  68928291,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  17199104,
+                                        "peak_ws_bytes":  15548416
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700050,
+                                                               "peak_requested_live_delta":  102628,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  68928291,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  17207296,
+                                        "peak_ws_bytes":  15544320
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700050,
+                                                               "peak_requested_live_delta":  102628,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  68928291,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  17154048,
+                                        "peak_ws_bytes":  15581184
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700050,
+                                                               "peak_requested_live_delta":  102628,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  68928291,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  17227776,
+                                        "peak_ws_bytes":  15536128
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700050,
+                                                               "peak_requested_live_delta":  102628,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  68928291,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  17211392,
+                                        "peak_ws_bytes":  15536128
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700050,
+                                                               "peak_requested_live_delta":  102628,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  68928291,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  17174528,
+                                        "peak_ws_bytes":  15577088
+                                    }
+                                ]
+                  },
+                  {
+                      "result_sha256":  "a6e2d6564f3ac974a476bade42ca9926125573ae0cdc8ee66302f6a5f436f9b0",
+                      "before":  [
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700056,
+                                                                "peak_requested_live_delta":  6489322,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  78049109,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  19079168,
+                                         "peak_ws_bytes":  20594688
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700056,
+                                                                "peak_requested_live_delta":  6489322,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  78049109,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  19132416,
+                                         "peak_ws_bytes":  20488192
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700056,
+                                                                "peak_requested_live_delta":  6489322,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  78049109,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  19120128,
+                                         "peak_ws_bytes":  20467712
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700056,
+                                                                "peak_requested_live_delta":  6489322,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  78049109,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  19075072,
+                                         "peak_ws_bytes":  20516864
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700056,
+                                                                "peak_requested_live_delta":  6489322,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  78049109,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  19083264,
+                                         "peak_ws_bytes":  20459520
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700056,
+                                                                "peak_requested_live_delta":  6489322,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  78049109,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  19099648,
+                                         "peak_ws_bytes":  20467712
+                                     },
+                                     {
+                                         "rust_allocator":  {
+                                                                "allocation_calls":  700056,
+                                                                "peak_requested_live_delta":  6489322,
+                                                                "reallocation_calls":  1,
+                                                                "requested_bytes":  78049109,
+                                                                "retained_requested_live_delta":  2812
+                                                            },
+                                         "peak_commit_bytes":  19103744,
+                                         "peak_ws_bytes":  20475904
+                                     }
+                                 ],
+                      "case":  "sparse",
+                      "after":  [
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700056,
+                                                               "peak_requested_live_delta":  6489322,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  78049109,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  19099648,
+                                        "peak_ws_bytes":  20488192
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700056,
+                                                               "peak_requested_live_delta":  6489322,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  78049109,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  19087360,
+                                        "peak_ws_bytes":  20574208
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700056,
+                                                               "peak_requested_live_delta":  6489322,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  78049109,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  19124224,
+                                        "peak_ws_bytes":  20463616
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700056,
+                                                               "peak_requested_live_delta":  6489322,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  78049109,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  19079168,
+                                        "peak_ws_bytes":  20570112
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700056,
+                                                               "peak_requested_live_delta":  6489322,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  78049109,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  19111936,
+                                        "peak_ws_bytes":  20520960
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700056,
+                                                               "peak_requested_live_delta":  6489322,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  78049109,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  19103744,
+                                        "peak_ws_bytes":  20643840
+                                    },
+                                    {
+                                        "rust_allocator":  {
+                                                               "allocation_calls":  700056,
+                                                               "peak_requested_live_delta":  6489322,
+                                                               "reallocation_calls":  1,
+                                                               "requested_bytes":  78049109,
+                                                               "retained_requested_live_delta":  2812
+                                                           },
+                                        "peak_commit_bytes":  19070976,
+                                        "peak_ws_bytes":  20471808
+                                    }
+                                ]
+                  }
+              ]
+}

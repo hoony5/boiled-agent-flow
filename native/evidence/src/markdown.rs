@@ -1,6 +1,8 @@
 use crate::common::*;
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
@@ -21,8 +23,117 @@ pub static FACETS: LazyLock<Vec<(String, Regex)>> = LazyLock::new(|| {
 pub fn dimensions() -> Vec<String> {
     FACETS.iter().map(|(n, _)| n.clone()).collect()
 }
+// Internal parse types. Persisted JSON members are declared in the same
+// lexical order as serde_json's historical sorted Value maps.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct FacetMatch {
+    pub end_char: usize,
+    pub start_char: usize,
+    pub text: String,
+}
+pub(crate) type Facets = BTreeMap<String, Vec<FacetMatch>>;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct Metadata {
+    pub description: String,
+    pub description_origin: String,
+    pub frontmatter_sha256: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct Chunk {
+    pub chunk_id: String,
+    pub content: String,
+    pub content_sha256: String,
+    pub end_byte: usize,
+    pub end_char: usize,
+    pub end_line: usize,
+    pub facets: Facets,
+    pub heading_path: Vec<String>,
+    pub start_byte: usize,
+    pub start_char: usize,
+    pub start_line: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct ParsedDocument {
+    pub path: String,
+    pub source_sha256: String,
+    pub source_bytes: usize,
+    pub metadata: Metadata,
+    pub chunks: Vec<Chunk>,
+}
+
+fn wire_facets(facets: Facets) -> Value {
+    Value::Object(
+        facets
+            .into_iter()
+            .map(|(name, matches)| {
+                let entries = matches
+                    .into_iter()
+                    .map(|m| {
+                        Value::Object(
+                            [
+                                ("end_char".into(), Value::from(m.end_char)),
+                                ("start_char".into(), Value::from(m.start_char)),
+                                ("text".into(), Value::String(m.text)),
+                            ]
+                            .into_iter()
+                            .collect(),
+                        )
+                    })
+                    .collect();
+                (name, Value::Array(entries))
+            })
+            .collect(),
+    )
+}
+
+impl Chunk {
+    fn into_wire(self) -> Value {
+        Value::Object(
+            [
+                ("chunk_id".into(), Value::String(self.chunk_id)),
+                ("content".into(), Value::String(self.content)),
+                ("content_sha256".into(), Value::String(self.content_sha256)),
+                ("end_byte".into(), Value::from(self.end_byte)),
+                ("end_char".into(), Value::from(self.end_char)),
+                ("end_line".into(), Value::from(self.end_line)),
+                ("facets".into(), wire_facets(self.facets)),
+                (
+                    "heading_path".into(),
+                    Value::Array(self.heading_path.into_iter().map(Value::String).collect()),
+                ),
+                ("start_byte".into(), Value::from(self.start_byte)),
+                ("start_char".into(), Value::from(self.start_char)),
+                ("start_line".into(), Value::from(self.start_line)),
+            ]
+            .into_iter()
+            .collect(),
+        )
+    }
+}
+
+impl ParsedDocument {
+    fn into_wire(self) -> Value {
+        let mut output = json!({"schema_version": VERSION, "facet_version": FACET_VERSION,
+            "name": self.metadata.name, "description": self.metadata.description,
+            "description_origin": self.metadata.description_origin, "path": self.path,
+            "source_sha256": self.source_sha256, "source_bytes": self.source_bytes});
+        output["metadata"] =
+            serde_json::to_value(self.metadata).expect("typed metadata serializes");
+        output["chunks"] = Value::Array(self.chunks.into_iter().map(Chunk::into_wire).collect());
+        output
+    }
+}
+
 pub fn classify(text: &str, offset: usize) -> Value {
-    let mut result = serde_json::Map::new();
+    wire_facets(classify_typed(text, offset))
+}
+
+fn classify_typed(text: &str, offset: usize) -> Facets {
+    let mut result = BTreeMap::new();
     // ASCII offsets are byte offsets; Unicode retains scalar counting.
     let ascii = text.is_ascii();
     let char_at = |byte: usize| {
@@ -33,14 +144,20 @@ pub fn classify(text: &str, offset: usize) -> Value {
         }
     };
     for (name, pat) in FACETS.iter() {
-        let found: Vec<_> = pat.find_iter(text).take(3).map(|m| {
-            json!({"text":m.as_str(),"start_char":offset+char_at(m.start()),"end_char":offset+char_at(m.end())})
-        }).collect();
+        let found: Vec<_> = pat
+            .find_iter(text)
+            .take(3)
+            .map(|m| FacetMatch {
+                text: m.as_str().to_owned(),
+                start_char: offset + char_at(m.start()),
+                end_char: offset + char_at(m.end()),
+            })
+            .collect();
         if !found.is_empty() {
-            result.insert(name.clone(), Value::Array(found));
+            result.insert(name.clone(), found);
         }
     }
-    Value::Object(result)
+    result
 }
 fn lines(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
@@ -193,16 +310,26 @@ fn chunk(
     end: usize,
     headings: &[String],
     key: &str,
-) -> Value {
+) -> Chunk {
     let (a, b) = (offset.bytes[start], offset.bytes[end]);
     let content = &text[a..b];
     let content_sha = sha(content.as_bytes());
     let id = sha(format!("{key}:{a}:{content_sha}").as_bytes());
-    json!({"chunk_id":id,"content":content,"content_sha256":content_sha,"heading_path":headings,
-        "start_line":start+1,"end_line":end,"start_char":offset.chars[start],"end_char":offset.chars[end],
-        "start_byte":a,"end_byte":b,"facets":classify(content,offset.chars[start])})
+    Chunk {
+        chunk_id: id,
+        content: content.to_owned(),
+        content_sha256: content_sha,
+        heading_path: headings.to_vec(),
+        start_line: start + 1,
+        end_line: end,
+        start_char: offset.chars[start],
+        end_char: offset.chars[end],
+        start_byte: a,
+        end_byte: b,
+        facets: classify_typed(content, offset.chars[start]),
+    }
 }
-fn chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Value> {
+fn chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Chunk> {
     let marks = marks(lines, front);
     let offset = Offsets::new(lines);
     let mut out = Vec::new();
@@ -222,9 +349,13 @@ fn chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Value> {
     out
 }
 pub fn parse(path: &Path, pin: Option<&str>, roots: &[PathBuf]) -> Result<Value> {
-    parse_guarded(path, pin, &Roots::new(roots)?)
+    parse_guarded(path, pin, &Roots::new(roots)?).map(ParsedDocument::into_wire)
 }
-pub(crate) fn parse_guarded(path: &Path, pin: Option<&str>, roots: &Roots) -> Result<Value> {
+pub(crate) fn parse_guarded(
+    path: &Path,
+    pin: Option<&str>,
+    roots: &Roots,
+) -> Result<ParsedDocument> {
     let (canonical, raw) = source_guarded(path, pin, roots, "skill_rag_source_sha_drift")?;
     let digest = pin
         .filter(|p| !p.is_empty())
@@ -239,7 +370,7 @@ pub(crate) fn parse_snapshot(
     raw: &[u8],
     canonical: &Path,
     source_sha: &str,
-) -> Result<Value> {
+) -> Result<ParsedDocument> {
     let text = std::str::from_utf8(raw).map_err(|_| "skill_rag_source_not_utf8")?;
     let lines = lines(text);
     let front = frontmatter(&lines)?;
@@ -258,14 +389,21 @@ pub(crate) fn parse_snapshot(
     } else {
         "frontmatter"
     };
-    let meta = json!({"name":name,"description":description,"description_origin":origin,"frontmatter_sha256":sha(&raw[..lines[..front].iter().map(|line| line.len()).sum::<usize>()])});
+    let metadata = Metadata {
+        name,
+        description,
+        description_origin: origin.into(),
+        frontmatter_sha256: sha(&raw[..lines[..front].iter().map(|line| line.len()).sum::<usize>()]),
+    };
     let canonical = display(canonical)?;
     let key = sha(format!("{canonical}:{source_sha}").as_bytes());
-    let mut parsed = json!({"schema_version":VERSION,"facet_version":FACET_VERSION,"name":name,"description":description,
-        "description_origin":origin,"path":canonical,"source_sha256":source_sha,"source_bytes":raw.len()});
-    parsed["metadata"] = meta;
-    parsed["chunks"] = Value::Array(chunks(text, &lines, front, &key));
-    Ok(parsed)
+    Ok(ParsedDocument {
+        path: canonical,
+        source_sha256: source_sha.to_owned(),
+        source_bytes: raw.len(),
+        metadata,
+        chunks: chunks(text, &lines, front, &key),
+    })
 }
 
 #[cfg(test)]
@@ -333,7 +471,7 @@ mod chunk_split_properties {
         }
     }
 
-    fn old_chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Value> {
+    fn old_chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Chunk> {
         let mut stack = Vec::<(usize, String)>::new();
         let mut marks = vec![(front, vec![])];
         let mut state = None;

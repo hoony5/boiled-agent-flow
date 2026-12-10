@@ -15,31 +15,72 @@ pub fn reference(t: &Task) -> u64 {
         t.duration.upper.unwrap_or(t.duration.lower)
     }
 }
-fn tails(tasks: &Tasks, deps: &Deps, seq: &[String]) -> Result<BTreeMap<String, u64>> {
-    // Reverse propagation avoids a second graph of cloned child IDs.
-    let mut out = BTreeMap::<&str, u64>::new();
-    for id in seq.iter().rev() {
-        let child = out.get(id.as_str()).copied().unwrap_or(0);
-        let tail = add(reference(&tasks[id]), child)?;
-        out.insert(id.as_str(), tail);
-        for parent in &deps[id] {
-            let value = out.entry(parent.as_str()).or_default();
-            *value = (*value).max(tail);
+struct IndexedCapacity<'a> {
+    graph: Topology<'a>,
+    parent_offsets: Vec<usize>,
+    parents: Vec<usize>,
+    durations: Vec<u64>,
+}
+impl<'a> IndexedCapacity<'a> {
+    fn new(tasks: &Tasks, deps: &'a Deps) -> Self {
+        let graph = Topology::new(deps);
+        let (parent_offsets, parents) = graph.parent_arrays();
+        let durations = graph
+            .names
+            .iter()
+            .map(|id| reference(&tasks[*id]))
+            .collect();
+        Self {
+            graph,
+            parent_offsets,
+            parents,
+            durations,
         }
     }
-    Ok(out
-        .into_iter()
-        .map(|(id, tail)| (id.to_owned(), tail))
-        .collect())
+    fn tails(&self, order: &[usize]) -> Result<Vec<u64>> {
+        let mut tails = vec![0; self.graph.names.len()];
+        for &id in order.iter().rev() {
+            let child = self
+                .graph
+                .successors(id)
+                .iter()
+                .map(|&c| tails[c])
+                .max()
+                .unwrap_or(0);
+            tails[id] = add(self.durations[id], child)?;
+        }
+        Ok(tails)
+    }
+    fn lanes(&self, seq: &[usize], workers: usize, occupied: &[String]) -> Result<Lanes> {
+        let mut available = Availability::new(workers);
+        let mut lanes = vec![vec![]; workers];
+        let mut finishes = vec![None; self.graph.names.len()];
+        for (lane, name) in occupied.iter().enumerate() {
+            let id = self.graph.names.binary_search(&name).unwrap();
+            let finish = self.durations[id];
+            finishes[id] = Some(finish);
+            available.set(lane, finish);
+            lanes[lane].push(name.clone());
+        }
+        for &id in seq {
+            if finishes[id].is_some() {
+                continue;
+            }
+            let earliest = self.parents[self.parent_offsets[id]..self.parent_offsets[id + 1]]
+                .iter()
+                .map(|&p| finishes[p].expect("topological dependency"))
+                .max()
+                .unwrap_or(0);
+            let (lane, time) = available.select(earliest);
+            let finish = add(earliest.max(time), self.durations[id])?;
+            finishes[id] = Some(finish);
+            available.set(lane, finish);
+            lanes[lane].push(self.graph.names[id].clone());
+        }
+        Ok(lanes.into_iter().filter(|l| !l.is_empty()).collect())
+    }
 }
-fn priority(tasks: &Tasks, deps: &Deps, seq: &[String]) -> Result<Vec<String>> {
-    order(deps, Some(&tails(tasks, deps, seq)?))
-}
-struct LaneState<'a> {
-    available: Availability,
-    lanes: Lanes,
-    finishes: BTreeMap<&'a str, u64>,
-}
+
 // Preserve the exact (max(earliest, available), lane index) ordering.
 // For large lane counts, a minimum segment tree finds the first qualifying
 // lane without scanning every lane. Small schedules retain the compact scan.
@@ -98,51 +139,6 @@ impl Availability {
             }
         }
     }
-}
-impl<'a> LaneState<'a> {
-    fn new(tasks: &Tasks, workers: usize, occupied: &'a [String]) -> Self {
-        let mut state = Self {
-            available: Availability::new(workers),
-            lanes: vec![vec![]; workers],
-            finishes: BTreeMap::new(),
-        };
-        for (i, id) in occupied.iter().enumerate() {
-            state.place(id, i, reference(&tasks[id]));
-        }
-        state
-    }
-    fn place(&mut self, id: &'a str, lane: usize, finish: u64) {
-        self.lanes[lane].push(id.to_owned());
-        self.available.set(lane, finish);
-        self.finishes.insert(id, finish);
-    }
-    fn assign(&mut self, id: &'a str, tasks: &Tasks, deps: &Deps) -> Result<()> {
-        if self.finishes.contains_key(id) {
-            return Ok(());
-        }
-        let earliest = deps[id]
-            .iter()
-            .map(|p| self.finishes[p.as_str()])
-            .max()
-            .unwrap_or(0);
-        let (lane, available) = self.available.select(earliest);
-        let finish = add(earliest.max(available), reference(&tasks[id]))?;
-        self.place(id, lane, finish);
-        Ok(())
-    }
-}
-fn lanes(
-    tasks: &Tasks,
-    deps: &Deps,
-    seq: &[String],
-    workers: usize,
-    occupied: &[String],
-) -> Result<Lanes> {
-    let mut state = LaneState::new(tasks, workers, occupied);
-    for id in seq {
-        state.assign(id, tasks, deps)?;
-    }
-    Ok(state.lanes.into_iter().filter(|l| !l.is_empty()).collect())
 }
 fn lane_edges(lanes: &Lanes, fixed: &Edges) -> Edges {
     let mut edges: BTreeSet<_> = fixed.iter().cloned().collect();
@@ -205,8 +201,10 @@ fn candidates(
     workers: usize,
     occupied: Option<&[String]>,
 ) -> Result<Vec<Candidate>> {
-    let seq = order(deps, None)?;
-    let critical = priority(tasks, deps, &seq)?;
+    let indexed = IndexedCapacity::new(tasks, deps);
+    let seq = indexed.graph.order(|_| 0)?;
+    let tails = indexed.tails(&seq)?;
+    let critical = indexed.graph.order(|i| tails[i])?;
     let active = occupied.unwrap_or(&[]);
     let names = if occupied.is_some() {
         ("remaining_topological", "remaining_critical_tail")
@@ -214,16 +212,11 @@ fn candidates(
         ("topological", "critical_tail")
     };
     let mut out = vec![
+        candidate(tasks, edges, indexed.lanes(&seq, workers, active)?, names.0)?,
         candidate(
             tasks,
             edges,
-            lanes(tasks, deps, &seq, workers, active)?,
-            names.0,
-        )?,
-        candidate(
-            tasks,
-            edges,
-            lanes(tasks, deps, &critical, workers, active)?,
+            indexed.lanes(&critical, workers, active)?,
             names.1,
         )?,
     ];
@@ -231,7 +224,11 @@ fn candidates(
         out.push(candidate(
             tasks,
             edges,
-            if seq.is_empty() { vec![] } else { vec![seq] },
+            if seq.is_empty() {
+                vec![]
+            } else {
+                vec![indexed.graph.materialize(&seq)]
+            },
             "serial_fallback",
         )?);
     }
@@ -526,10 +523,21 @@ mod propagation_tests {
             let tasks:Tasks=names.iter().cloned().zip(durations.into_iter().map(|(lo,known,held)|Task{
                 duration:Bounds{lower:lo,upper:known.then_some(lo)},depends_on:vec![],held})).collect();
             let seq=order(&deps,None).unwrap();
-            prop_assert_eq!(tails(&tasks,&deps,&seq),legacy_tails(&tasks,&deps,&seq));
+            let indexed=IndexedCapacity::new(&tasks,&deps);
+            let order_ids=indexed.graph.order(|_|0).unwrap();
+            let tails=indexed.tails(&order_ids).unwrap();
+            let legacy=legacy_tails(&tasks,&deps,&seq).unwrap();
+            prop_assert_eq!(indexed.graph.materialize(&order_ids),seq.clone());
+            for (i,name) in indexed.graph.names.iter().enumerate() {
+                prop_assert_eq!(tails[i],legacy[*name]);
+            }
+            let critical=indexed.graph.order(|i|tails[i]).unwrap();
+            let old_critical=order(&deps,Some(&legacy)).unwrap();
+            prop_assert_eq!(indexed.graph.materialize(&critical),old_critical.clone());
             let occupied:Vec<_>=seq.iter().filter(|id|deps[*id].is_empty()).take(workers.min(3)).cloned().collect();
             for active in [&[][..],occupied.as_slice()] {
-                prop_assert_eq!(lanes(&tasks,&deps,&seq,workers,active),legacy_lanes(&tasks,&deps,&seq,workers,active));
+                prop_assert_eq!(indexed.lanes(&order_ids,workers,active),legacy_lanes(&tasks,&deps,&seq,workers,active));
+                prop_assert_eq!(indexed.lanes(&critical,workers,active),legacy_lanes(&tasks,&deps,&old_critical,workers,active));
             }
         }
     }

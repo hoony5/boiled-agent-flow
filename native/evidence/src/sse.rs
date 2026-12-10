@@ -34,6 +34,13 @@ pub struct Frames {
 }
 impl Frames {
     pub fn next(&mut self, source: &mut impl LineSource) -> Result<Option<Value>> {
+        self.next_with(source, crate::strict_json::parse)
+    }
+    fn next_with(
+        &mut self,
+        source: &mut impl LineSource,
+        parse: fn(&[u8]) -> Result<Value>,
+    ) -> Result<Option<Value>> {
         if self.ended {
             return Ok(None);
         }
@@ -41,7 +48,7 @@ impl Frames {
             let line = trim_ending(line);
             if line.is_empty() {
                 if self.buffered {
-                    return self.finish_frame();
+                    return self.finish_frame(parse);
                 }
             } else if let Some(part) = line.strip_prefix(b"data:") {
                 let part = part.strip_prefix(b" ").unwrap_or(part);
@@ -69,15 +76,14 @@ impl Frames {
         Ok(None)
     }
 
-    fn finish_frame(&mut self) -> Result<Option<Value>> {
+    fn finish_frame(&mut self, parse: fn(&[u8]) -> Result<Value>) -> Result<Option<Value>> {
         self.buffered = false;
         if self.data == b"[DONE]" {
             self.ended = true;
             self.data.clear();
             return Ok(None);
         }
-        let value =
-            crate::strict_json::parse(&self.data).map_err(|_| "responses_sse_invalid_json")?;
+        let value = parse(&self.data).map_err(|_| "responses_sse_invalid_json")?;
         self.data.clear();
         require(
             value.is_object() && value["type"].is_string(),
@@ -269,13 +275,20 @@ impl Summary {
         ))
     }
 }
+fn summary_event(raw: &[u8]) -> Result<Value> {
+    boiled_json_input::canonical_projected(
+        raw,
+        MAX_FRAME_BYTES,
+        &["type", "sequence_number", "delta", "response", "code"],
+    )
+}
 pub fn consume(
     source: &mut impl LineSource,
     mut elapsed: impl FnMut() -> Result<f64>,
 ) -> Result<Value> {
     let mut frames = Frames::default();
     let mut summary = Summary::default();
-    while let Some(event) = frames.next(source)? {
+    while let Some(event) = frames.next_with(source, summary_event)? {
         summary.ingest(event, elapsed()?)?;
     }
     summary.finish(elapsed()?)
@@ -414,6 +427,63 @@ mod sequence_tests {
         for n in [i128::MIN, i128::MAX, u64::MAX as i128] {
             assert!(set.insert(Sequence::Integer(n)));
             assert!(!set.insert(Sequence::Integer(n)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod projected_tests {
+    use super::*;
+    use proptest::prelude::*;
+    fn old_project(raw: &[u8], maximum: usize) -> Result<Value> {
+        let mut v = boiled_json_input::canonical_input(raw, maximum)?;
+        if let Some(o) = v.as_object_mut() {
+            o.retain(|k, _| {
+                ["type", "sequence_number", "delta", "response", "code"].contains(&k.as_str())
+            });
+        }
+        Ok(v)
+    }
+    proptest! {
+        #[test]
+        fn projection_preserves_full_validation_and_retained_values(
+            raw in prop_oneof![
+                ".{0,512}",
+                prop::collection::vec(prop_oneof![
+                    Just(r#""type":"response.output_text.delta""#.to_owned()),
+                    Just(r#""ty\u0070e":"duplicate""#.to_owned()),
+                    Just(r#""delta":"hello \uD83D\uDE00""#.to_owned()),
+                    Just(r#""response":{"x":[1,2,3]}"#.to_owned()),
+                    Just(r#""ignored":{"nested":{"k":1,"\u006b":2}}"#.to_owned()),
+                    Just(r#""ignored":[1e9999]"#.to_owned()),
+                    any::<i128>().prop_map(|n|format!(r#""sequence_number":{n}"#)),
+                    ".{0,128}",
+                ],0..12).prop_map(|parts|format!("{{{}}}",parts.join(",")))
+            ],
+            small in any::<bool>()
+        ){
+            let maximum=if small{raw.len().saturating_sub(1)}else{raw.len()};
+            let expected=old_project(raw.as_bytes(),maximum);
+            let actual=boiled_json_input::canonical_projected(raw.as_bytes(),maximum,&["type","sequence_number","delta","response","code"]);
+            prop_assert_eq!(actual,expected);
+        }
+    }
+    #[test]
+    fn ignored_depth_and_duplicate_keys_still_fail() {
+        for raw in [
+            r#"{"type":"ok","ignored":{"a":1,"\u0061":2}}"#.to_owned(),
+            r#"{"type":"ok","ignored":[NaN]}"#.to_owned(),
+            r#"{"type":"ok","ignored":[-Infinity]}"#.to_owned(),
+            r#"{"type":"ok","ignored":[1e9999]}"#.to_owned(),
+            format!("{{\"ignored\":{}0{}}}", "[".repeat(129), "]".repeat(129)),
+            format!("{{\"ignored\":{}}}", "1".repeat(4301)),
+        ] {
+            let expected = old_project(raw.as_bytes(), raw.len());
+            assert!(expected.is_err());
+            assert_eq!(
+                boiled_json_input::canonical_projected(raw.as_bytes(), raw.len(), &["type"]),
+                expected
+            );
         }
     }
 }

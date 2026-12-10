@@ -266,19 +266,21 @@ fn ingest(
     let roots = Roots::new(roots)?;
     let tx = sql(conn.transaction())?;
     let mut stats = Stats::default();
+    let mut writer = Writer::new(&tx, format)?;
     for entry in entries {
         require(!entry.name.is_empty(), "evidence_rag_owner_required")?;
         let parsed = parse_for_rebuild(&entry.path, entry.sha256.as_deref(), &roots, &mut cache)?;
-        insert_source(&tx, &parsed, &entry.name, "skill", &mut stats, format)?;
+        writer.insert_source(&parsed, &entry.name, "skill", &mut stats)?;
         stats.skills += 1;
         stats.skipped_references += entry.skipped_references;
-        attachments(&tx, &entry, &roots, &mut stats, format, &mut cache)?;
+        attachments(&mut writer, &entry, &roots, &mut stats, &mut cache)?;
     }
     if format == Format::V2 {
         // The complete external-content projection is now present. Let
         // SQLite tokenize it in one rebuild rather than one INSERT per row.
         sql(tx.execute("INSERT INTO chunk_fts(chunk_fts) VALUES ('rebuild')", []))?;
     }
+    drop(writer);
     metadata(&tx, &stats, format)?;
     sql(tx.commit())?;
     Ok(stats)
@@ -288,7 +290,7 @@ fn parse_for_rebuild(
     pin: Option<&str>,
     roots: &Roots,
     cache: &mut Option<&mut RebuildCache>,
-) -> Result<Value> {
+) -> Result<markdown::ParsedDocument> {
     match cache.as_deref_mut() {
         Some(cache) => cache.parse(path, pin, roots),
         None => markdown::parse_guarded(path, pin, roots),
@@ -296,11 +298,10 @@ fn parse_for_rebuild(
 }
 
 fn attachments(
-    conn: &Connection,
+    writer: &mut Writer<'_>,
     entry: &Entry,
     roots: &Roots,
     stats: &mut Stats,
-    format: Format,
     cache: &mut Option<&mut RebuildCache>,
 ) -> Result<()> {
     if entry.references.is_empty() {
@@ -333,13 +334,11 @@ fn attachments(
             continue;
         }
         match parse_for_rebuild(path, None, roots, cache) {
-            Ok(parsed) => insert_source(
-                conn,
+            Ok(parsed) => writer.insert_source(
                 &parsed,
                 &entry.name,
                 if script { "script" } else { "reference" },
                 stats,
-                format,
             )?,
             Err(e) if e.contains("outside_allowed_roots") => return Err(e),
             Err(_) => stats.skipped_references += 1,
@@ -350,136 +349,174 @@ fn attachments(
 fn cached_execute(conn: &Connection, query: &str, params: impl rusqlite::Params) -> Result<usize> {
     sql(sql(conn.prepare_cached(query))?.execute(params))
 }
-fn insert_source(
-    conn: &Connection,
-    parsed: &Value,
-    owner: &str,
-    kind: &str,
-    stats: &mut Stats,
+// One statement set per fresh ingest transaction; no per-row statement
+// cache lookup/return. The original insertion and relation order is retained.
+struct Writer<'a> {
+    conn: &'a Connection,
     format: Format,
-) -> Result<()> {
-    cached_execute(conn, "INSERT INTO source_documents (skill_name,source_path,kind,source_sha256,source_bytes,description,description_origin,metadata_json) VALUES (?,?,?,?,?,?,?,?)",
-        params![owner,fields(parsed,"path")?,kind,fields(parsed,"source_sha256")?,parsed["source_bytes"].as_i64(),fields(parsed,"description")?,fields(parsed,"description_origin")?,parsed["metadata"].to_string()])?;
-    let source_id = conn.last_insert_rowid();
-    stats.sources += 1;
-    let mut previous = None;
-    let mut headings = BTreeMap::new();
-    let desc = fields(parsed, "description")?;
-    for (ordinal, chunk) in arr(parsed, "chunks")?.iter().enumerate() {
-        let path: Vec<&str> = Deserialize::deserialize(&chunk["heading_path"])
-            .map_err(|e| format!("invalid_request: {e}"))?;
-        insert_chunk(
-            conn, source_id, owner, desc, ordinal, chunk, &path, stats, format,
-        )?;
-        relations(conn, chunk, path, &mut previous, &mut headings, stats)?;
-    }
-    Ok(())
+    source: rusqlite::Statement<'a>,
+    chunk: rusqlite::Statement<'a>,
+    projection: rusqlite::Statement<'a>,
+    facet: rusqlite::Statement<'a>,
+    relation: rusqlite::Statement<'a>,
 }
-fn insert_chunk(
-    conn: &Connection,
-    source: i64,
-    owner: &str,
-    desc: &str,
-    ordinal: usize,
-    c: &Value,
-    headings: &[&str],
-    stats: &mut Stats,
-    format: Format,
-) -> Result<()> {
-    let id = fields(c, "chunk_id")?;
-    let content = fields(c, "content")?;
-    let facets = c["facets"].as_object().ok_or("invalid_facets")?;
-    cached_execute(conn, "INSERT INTO source_chunks (chunk_id,source_id,ordinal,heading_path_json,start_line,end_line,start_char,end_char,start_byte,end_byte,content_sha256,content,facets_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        params![id,source,ordinal as i64,c["heading_path"].to_string(),c["start_line"].as_i64(),c["end_line"].as_i64(),c["start_char"].as_i64(),c["end_char"].as_i64(),c["start_byte"].as_i64(),c["end_byte"].as_i64(),fields(c,"content_sha256")?,content,c["facets"].to_string()])?;
-    let names = markdown::FACETS
-        .iter()
-        .map(|(n, _)| n.as_str())
-        .filter(|n| facets.contains_key(*n))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let heading = headings.join(" / ");
-    match format {
-        Format::V1 => {
-            cached_execute(
-                conn,
-                "INSERT INTO chunk_fts VALUES (?,?,?,?,?,?)",
-                params![id, owner, desc, heading, names, content],
-            )?;
-        }
-        Format::V2 => {
-            let rowid = conn.last_insert_rowid();
-            cached_execute(
-                conn,
-                "INSERT INTO chunk_projection VALUES (?,?,?)",
-                params![rowid, heading, names],
-            )?;
-        }
-    }
-    for (name, evidence) in facets {
-        cached_execute(
-            conn,
-            "INSERT INTO chunk_facets VALUES (?,?,?)",
-            params![id, name, evidence.to_string()],
-        )?;
-        stats.facets += 1;
-    }
-    stats.chunks += 1;
-    Ok(())
+fn encoded<T: Serialize + ?Sized>(value: &T) -> Result<String> {
+    serde_json::to_string(value).map_err(|e| format!("skill_rag_internal_serialization: {e}"))
 }
-fn edge(
-    conn: &Connection,
-    origin: &str,
-    kind: &str,
-    to: Option<&str>,
-    path: Option<&str>,
-    stats: &mut Stats,
-) -> Result<()> {
-    cached_execute(
-        conn,
-        "INSERT OR IGNORE INTO chunk_relations VALUES (?,?,?,?,?)",
-        params![origin, kind, to, path, "observed_source_structure"],
-    )?;
-    stats.relations += 1;
-    Ok(())
-}
-fn relations<'a>(
-    conn: &Connection,
-    c: &'a Value,
-    path: Vec<&'a str>,
-    previous: &mut Option<&'a str>,
-    headings: &mut BTreeMap<Vec<&'a str>, &'a str>,
-    stats: &mut Stats,
-) -> Result<()> {
-    let id = fields(c, "chunk_id")?;
-    if let Some(before) = previous {
-        edge(conn, before, "next_section", Some(id), None, stats)?;
-    }
-    if path.len() > 1 {
-        if let Some(parent) = headings.get(&path[..path.len() - 1]) {
-            edge(conn, id, "parent_section", Some(parent), None, stats)?;
-        }
-    }
-    headings.entry(path).or_insert(id);
-    *previous = Some(id);
-    let content = fields(c, "content")?;
-    let refs: BTreeSet<_> = REFERENCE
-        .find_iter(content)
-        .filter(|m| {
-            !content[..m.start()]
-                .chars()
-                .next_back()
-                .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+impl<'a> Writer<'a> {
+    fn new(conn: &'a Connection, format: Format) -> Result<Self> {
+        let projection = match format {
+            Format::V1 => "INSERT INTO chunk_fts VALUES (?,?,?,?,?,?)",
+            Format::V2 => "INSERT INTO chunk_projection VALUES (?,?,?)",
+        };
+        Ok(Self {
+            conn, format,
+            source: sql(conn.prepare("INSERT INTO source_documents (skill_name,source_path,kind,source_sha256,source_bytes,description,description_origin,metadata_json) VALUES (?,?,?,?,?,?,?,?)"))?,
+            chunk: sql(conn.prepare("INSERT INTO source_chunks (chunk_id,source_id,ordinal,heading_path_json,start_line,end_line,start_char,end_char,start_byte,end_byte,content_sha256,content,facets_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"))?,
+            projection: sql(conn.prepare(projection))?,
+            facet: sql(conn.prepare("INSERT INTO chunk_facets VALUES (?,?,?)"))?,
+            relation: sql(conn.prepare("INSERT OR IGNORE INTO chunk_relations VALUES (?,?,?,?,?)"))?,
         })
-        .map(|m| m.as_str())
-        .collect();
-    for value in refs {
-        let v = value.trim_end_matches(['.', ',', ';', ':']);
-        if safe_relative(v, false).is_ok() {
-            edge(conn, id, "declared_reference", None, Some(v), stats)?;
-        }
     }
-    Ok(())
+    fn insert_source(
+        &mut self,
+        parsed: &markdown::ParsedDocument,
+        owner: &str,
+        kind: &str,
+        stats: &mut Stats,
+    ) -> Result<()> {
+        let meta = &parsed.metadata;
+        sql(self.source.execute(params![
+            owner,
+            parsed.path,
+            kind,
+            parsed.source_sha256,
+            parsed.source_bytes as i64,
+            meta.description,
+            meta.description_origin,
+            encoded(meta)?
+        ]))?;
+        let source_id = self.conn.last_insert_rowid();
+        stats.sources += 1;
+        let mut previous = None;
+        let mut headings = BTreeMap::new();
+        for (ordinal, chunk) in parsed.chunks.iter().enumerate() {
+            self.insert_chunk(source_id, owner, &meta.description, ordinal, chunk, stats)?;
+            self.relations(chunk, &mut previous, &mut headings, stats)?;
+        }
+        Ok(())
+    }
+    fn insert_chunk(
+        &mut self,
+        source: i64,
+        owner: &str,
+        desc: &str,
+        ordinal: usize,
+        c: &markdown::Chunk,
+        stats: &mut Stats,
+    ) -> Result<()> {
+        sql(self.chunk.execute(params![
+            c.chunk_id,
+            source,
+            ordinal as i64,
+            encoded(&c.heading_path)?,
+            c.start_line as i64,
+            c.end_line as i64,
+            c.start_char as i64,
+            c.end_char as i64,
+            c.start_byte as i64,
+            c.end_byte as i64,
+            c.content_sha256,
+            c.content,
+            encoded(&c.facets)?
+        ]))?;
+        let mut names = String::new();
+        for (name, _) in markdown::FACETS.iter() {
+            if c.facets.contains_key(name) {
+                if !names.is_empty() {
+                    names.push(' ');
+                }
+                names.push_str(name);
+            }
+        }
+        let heading = c.heading_path.join(" / ");
+        match self.format {
+            Format::V1 => {
+                sql(self
+                    .projection
+                    .execute(params![c.chunk_id, owner, desc, heading, names, c.content]))?;
+            }
+            Format::V2 => {
+                sql(self.projection.execute(params![
+                    self.conn.last_insert_rowid(),
+                    heading,
+                    names
+                ]))?;
+            }
+        }
+        for (name, evidence) in &c.facets {
+            sql(self
+                .facet
+                .execute(params![c.chunk_id, name, encoded(evidence)?]))?;
+            stats.facets += 1;
+        }
+        stats.chunks += 1;
+        Ok(())
+    }
+    fn edge(
+        &mut self,
+        origin: &str,
+        kind: &str,
+        to: Option<&str>,
+        path: Option<&str>,
+        stats: &mut Stats,
+    ) -> Result<()> {
+        sql(self
+            .relation
+            .execute(params![origin, kind, to, path, "observed_source_structure"]))?;
+        stats.relations += 1;
+        Ok(())
+    }
+    fn relations<'b>(
+        &mut self,
+        c: &'b markdown::Chunk,
+        previous: &mut Option<&'b str>,
+        headings: &mut BTreeMap<&'b [String], &'b str>,
+        stats: &mut Stats,
+    ) -> Result<()> {
+        let id = c.chunk_id.as_str();
+        let path = c.heading_path.as_slice();
+        if let Some(before) = previous {
+            self.edge(before, "next_section", Some(id), None, stats)?;
+        }
+        if path.len() > 1 {
+            if let Some(parent) = headings.get(&path[..path.len() - 1]) {
+                self.edge(id, "parent_section", Some(parent), None, stats)?;
+            }
+        }
+        headings.entry(path).or_insert(id);
+        *previous = Some(id);
+        let content = c.content.as_str();
+        let refs: BTreeSet<_> = REFERENCE
+            .find_iter(content)
+            .filter(|m| {
+                !content[..m.start()]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+            })
+            .map(|m| m.as_str())
+            .collect();
+        for value in refs {
+            let v = value.trim_end_matches(['.', ',', ';', ':']);
+            if safe_relative(v, false).is_ok() {
+                self.edge(id, "declared_reference", None, Some(v), stats)?;
+            }
+        }
+        Ok(())
+    }
 }
+
 fn spaced(v: &Value) -> String {
     let mut result = String::new();
     let mut quoted = false;

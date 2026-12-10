@@ -2,7 +2,7 @@
 use super::*;
 use std::{borrow::Cow, time::Instant};
 
-type ParsedCache = BTreeMap<PathBuf, Value>;
+type ParsedCache = BTreeMap<PathBuf, markdown::ParsedDocument>;
 
 // Only accept a value produced in this process by the exact parser.
 // Cache keys retain the lexical path (fallback owner name depends on it).
@@ -11,7 +11,7 @@ fn cached_parse<'a>(
     entry: &Entry,
     roots: &Roots,
     cache: &'a ParsedCache,
-) -> Result<(Cow<'a, Value>, bool)> {
+) -> Result<(Cow<'a, markdown::ParsedDocument>, bool)> {
     if let Some(old) = cache.get(&entry.path) {
         let (canonical, raw) = source_guarded(
             &entry.path,
@@ -20,7 +20,7 @@ fn cached_parse<'a>(
             "skill_rag_source_sha_drift",
         )?;
         let digest = sha(&raw);
-        if fields(old, "path")? == display(&canonical)? && fields(old, "source_sha256")? == digest {
+        if old.path == display(&canonical)? && old.source_sha256 == digest {
             return Ok((Cow::Borrowed(old), true));
         }
     }
@@ -45,16 +45,18 @@ fn cached_ingest(
     let tx = sql(conn.transaction())?;
     let mut stats = Stats::default();
     let mut reused = 0;
+    let mut writer = Writer::new(&tx, Format::V1)?;
     for entry in entries {
         require(!entry.name.is_empty(), "evidence_rag_owner_required")?;
         let (parsed, hit) = cached_parse(&entry, &roots, cache)?;
         reused += usize::from(hit);
-        insert_source(&tx, &parsed, &entry.name, "skill", &mut stats, Format::V1)?;
+        writer.insert_source(&parsed, &entry.name, "skill", &mut stats)?;
         stats.skills += 1;
         stats.skipped_references += entry.skipped_references;
         // Declared references are re-read and parsed with the existing code.
-        attachments(&tx, &entry, &roots, &mut stats, Format::V1, &mut None)?;
+        attachments(&mut writer, &entry, &roots, &mut stats, &mut None)?;
     }
+    drop(writer);
     metadata(&tx, &stats, Format::V1)?;
     sql(tx.commit())?;
     Ok((stats, reused))
@@ -222,7 +224,10 @@ fn rag_verified_parse_cache_comparison() {
     let t = Instant::now();
     let cache = build_cache(&paths, &root);
     let cache_build_ms = t.elapsed().as_secs_f64() * 1000.0;
-    let cache_json_bytes: usize = cache.values().map(|v| v.to_string().len()).sum();
+    let cache_json_bytes: usize = cache
+        .values()
+        .map(|v| serde_json::to_vec(v).unwrap().len())
+        .sum();
     modify(&paths, 5);
     let baseline = d.path().join("baseline.db");
     let candidate = d.path().join("candidate.db");

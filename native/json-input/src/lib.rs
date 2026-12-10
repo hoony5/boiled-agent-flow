@@ -1,5 +1,6 @@
 //! Shared bounded JSON parser. The consuming crate controls number features.
 use serde_json::{Map, Number, Value};
+use std::borrow::Cow;
 use std::str::FromStr;
 
 type Result<T> = std::result::Result<T, String>;
@@ -71,6 +72,9 @@ impl<'a> Parser<'a> {
         Ok(v)
     }
     fn string(&mut self) -> Result<String> {
+        self.string_borrowed().map(Cow::into_owned)
+    }
+    fn string_borrowed(&mut self) -> Result<Cow<'a, str>> {
         self.space();
         require(self.peek() == Some(b'"'), "invalid_json")?;
         let start = self.at;
@@ -81,11 +85,12 @@ impl<'a> Parser<'a> {
             match ch {
                 b'"' => {
                     return if escaped {
-                        serde_json::from_slice(&self.raw[start..self.at])
+                        serde_json::from_slice::<String>(&self.raw[start..self.at])
+                            .map(Cow::Owned)
                             .map_err(|_| "invalid_json".into())
                     } else {
                         std::str::from_utf8(&self.raw[start + 1..self.at - 1])
-                            .map(str::to_owned)
+                            .map(Cow::Borrowed)
                             .map_err(|_| "invalid_json".into())
                     }
                 }
@@ -168,6 +173,81 @@ impl<'a> Parser<'a> {
         }
         Ok(Value::Array(out))
     }
+    // Discard unselected payloads without accepting malformed syntax or
+    // duplicate decoded keys. Keep exactly the same depth/error order.
+    fn discard(&mut self, depth: usize) -> Result<()> {
+        require(depth <= MAX_DEPTH, "json_nesting_limit")?;
+        self.space();
+        match self.peek() {
+            Some(b'{') => {
+                self.expect(b'{')?;
+                if self.eat(b'}') {
+                    return Ok(());
+                }
+                let mut keys = std::collections::BTreeSet::new();
+                loop {
+                    let key = self.string_borrowed()?;
+                    self.expect(b':')?;
+                    require(keys.insert(key), "duplicate_json_field")?;
+                    self.discard(depth + 1)?;
+                    if self.eat(b'}') {
+                        break;
+                    }
+                    self.expect(b',')?;
+                }
+                Ok(())
+            }
+            Some(b'[') => {
+                self.expect(b'[')?;
+                if self.eat(b']') {
+                    return Ok(());
+                }
+                loop {
+                    self.discard(depth + 1)?;
+                    if self.eat(b']') {
+                        break;
+                    }
+                    self.expect(b',')?;
+                }
+                Ok(())
+            }
+            Some(b'"') => self.string_borrowed().map(drop),
+            // Scalar grammar and number canonicalization use the exact
+            // legacy path, even when their result will not be retained.
+            _ => self.value(depth).map(drop),
+        }
+    }
+    fn project_object(&mut self, selected: &[&str]) -> Result<Value> {
+        self.expect(b'{')?;
+        let mut out = Map::new();
+        let mut keys = std::collections::BTreeSet::new();
+        if self.eat(b'}') {
+            return Ok(Value::Object(out));
+        }
+        loop {
+            let key = self.string_borrowed()?;
+            self.expect(b':')?;
+            if selected.contains(&key.as_ref()) {
+                match out.entry(key.into_owned()) {
+                    serde_json::map::Entry::Occupied(_) => {
+                        return Err("duplicate_json_field".into())
+                    }
+                    serde_json::map::Entry::Vacant(entry) => {
+                        entry.insert(self.value(1)?);
+                    }
+                }
+            } else {
+                require(keys.insert(key), "duplicate_json_field")?;
+                self.discard(1)?;
+            }
+            if self.eat(b'}') {
+                break;
+            }
+            self.expect(b',')?;
+        }
+        Ok(Value::Object(out))
+    }
+
     fn value(&mut self, depth: usize) -> Result<Value> {
         require(depth <= MAX_DEPTH, "json_nesting_limit")?;
         self.space();
@@ -208,4 +288,25 @@ pub fn parse(raw: &[u8], maximum: usize) -> Result<Value> {
 /// and limits integer digits. Exact big integers require arbitrary_precision.
 pub fn canonical_input(raw: &[u8], maximum: usize) -> Result<Value> {
     parse_with(raw, maximum, true)
+}
+
+/// Canonical input with a top-level object projection. All input is
+/// validated, including ignored subtrees and duplicate decoded keys.
+/// Non-object inputs retain the ordinary canonical behavior.
+pub fn canonical_projected(raw: &[u8], maximum: usize, selected: &[&str]) -> Result<Value> {
+    require(raw.len() <= maximum, "json_byte_limit")?;
+    let mut p = Parser {
+        raw,
+        at: 0,
+        canonical_numbers: true,
+    };
+    p.space();
+    let value = if p.peek() == Some(b'{') {
+        p.project_object(selected)?
+    } else {
+        p.value(0)?
+    };
+    p.space();
+    require(p.at == raw.len(), "invalid_json")?;
+    Ok(value)
 }

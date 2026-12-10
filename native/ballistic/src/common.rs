@@ -174,57 +174,103 @@ pub fn followers(deps: &Deps) -> BTreeMap<String, Vec<String>> {
     }
     out
 }
-pub fn order(deps: &Deps, tails: Option<&BTreeMap<String, u64>>) -> Result<Vec<String>> {
-    use std::{cmp::Reverse, collections::BinaryHeap};
-    // BTreeMap key order defines the original lexical tie-break. Keep
-    // that order as an index; only materialize strings in the result.
-    let names: Vec<_> = deps.keys().collect();
-    let n = names.len();
-    let indices: BTreeMap<&str, usize> = names
-        .iter()
-        .enumerate()
-        .map(|(i, name)| (name.as_str(), i))
-        .collect();
-    let mut counts: Vec<_> = deps.values().map(BTreeSet::len).collect();
-    let mut offsets = vec![0usize; n + 1];
-    for parents in deps.values() {
-        for parent in parents {
-            offsets[indices[parent.as_str()] + 1] += 1;
-        }
-    }
-    for i in 1..=n {
-        offsets[i] += offsets[i - 1];
-    }
-    let mut children = vec![0usize; offsets[n]];
-    let mut cursors = offsets[..n].to_vec();
-    for (child, parents) in deps.values().enumerate() {
-        for parent in parents {
-            let slot = &mut cursors[indices[parent.as_str()]];
-            children[*slot] = child;
-            *slot += 1;
-        }
-    }
-    drop(cursors);
-    drop(indices);
-    let key = |i: usize| (tails.map_or(0, |t| t[names[i]]), Reverse(i));
-    let mut ready: BinaryHeap<_> = counts
-        .iter()
-        .enumerate()
-        .filter(|(_, count)| **count == 0)
-        .map(|(i, _)| key(i))
-        .collect();
-    let mut result = Vec::with_capacity(n);
-    while let Some((_, Reverse(i))) = ready.pop() {
-        for &child in &children[offsets[i]..offsets[i + 1]] {
-            counts[child] -= 1;
-            if counts[child] == 0 {
-                ready.push(key(child));
+/// Compact lexical-index topology. Ready ordering can be evaluated more
+/// than once against the same graph without rebuilding its adjacency.
+pub(crate) struct Topology<'a> {
+    pub(crate) names: Vec<&'a String>,
+    counts: Vec<usize>,
+    offsets: Vec<usize>,
+    children: Vec<usize>,
+}
+impl<'a> Topology<'a> {
+    pub(crate) fn new(deps: &'a Deps) -> Self {
+        let names: Vec<_> = deps.keys().collect();
+        let n = names.len();
+        let indices: BTreeMap<&str, usize> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| (name.as_str(), i))
+            .collect();
+        let counts: Vec<_> = deps.values().map(BTreeSet::len).collect();
+        let mut offsets = vec![0usize; n + 1];
+        for parents in deps.values() {
+            for parent in parents {
+                offsets[indices[parent.as_str()] + 1] += 1;
             }
         }
-        result.push(names[i].clone());
+        for i in 1..=n {
+            offsets[i] += offsets[i - 1];
+        }
+        let mut children = vec![0usize; offsets[n]];
+        let mut cursors = offsets[..n].to_vec();
+        for (child, parents) in deps.values().enumerate() {
+            for parent in parents {
+                let slot = &mut cursors[indices[parent.as_str()]];
+                children[*slot] = child;
+                *slot += 1;
+            }
+        }
+        Self {
+            names,
+            counts,
+            offsets,
+            children,
+        }
     }
-    require(result.len() == n, "trajectory_constraint_cycle")?;
-    Ok(result)
+    pub(crate) fn successors(&self, id: usize) -> &[usize] {
+        &self.children[self.offsets[id]..self.offsets[id + 1]]
+    }
+    pub(crate) fn parent_arrays(&self) -> (Vec<usize>, Vec<usize>) {
+        let n = self.names.len();
+        let mut offsets = Vec::with_capacity(n + 1);
+        offsets.push(0);
+        for &count in &self.counts {
+            offsets.push(offsets.last().unwrap() + count);
+        }
+        let mut parents = vec![0; self.children.len()];
+        let mut cursors = offsets[..n].to_vec();
+        for id in 0..n {
+            for &child in self.successors(id) {
+                parents[cursors[child]] = id;
+                cursors[child] += 1;
+            }
+        }
+        (offsets, parents)
+    }
+    pub(crate) fn order(&self, priority: impl Fn(usize) -> u64) -> Result<Vec<usize>> {
+        use std::{cmp::Reverse, collections::BinaryHeap};
+        let mut counts = self.counts.clone();
+        let key = |i: usize| (priority(i), Reverse(i));
+        let mut ready: BinaryHeap<_> = counts
+            .iter()
+            .enumerate()
+            .filter(|(_, count)| **count == 0)
+            .map(|(i, _)| key(i))
+            .collect();
+        let mut result = Vec::with_capacity(self.names.len());
+        while let Some((_, Reverse(i))) = ready.pop() {
+            for &child in self.successors(i) {
+                counts[child] -= 1;
+                if counts[child] == 0 {
+                    ready.push(key(child));
+                }
+            }
+            result.push(i);
+        }
+        require(
+            result.len() == self.names.len(),
+            "trajectory_constraint_cycle",
+        )?;
+        Ok(result)
+    }
+    pub(crate) fn materialize(&self, ids: &[usize]) -> Vec<String> {
+        ids.iter().map(|&i| self.names[i].clone()).collect()
+    }
+}
+pub fn order(deps: &Deps, tails: Option<&BTreeMap<String, u64>>) -> Result<Vec<String>> {
+    let graph = Topology::new(deps);
+    let seq = graph.order(|i| tails.map_or(0, |t| t[graph.names[i]]))?;
+    Ok(graph.materialize(&seq))
 }
 
 pub fn contract_digest(tasks: &Tasks, deps: &Deps) -> String {

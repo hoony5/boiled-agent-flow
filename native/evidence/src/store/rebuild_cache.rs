@@ -56,7 +56,12 @@ impl RebuildCache {
             self.report.retained_entries -= 1;
         }
     }
-    pub(super) fn parse(&mut self, path: &Path, pin: Option<&str>, roots: &Roots) -> Result<Value> {
+    pub(super) fn parse(
+        &mut self,
+        path: &Path,
+        pin: Option<&str>,
+        roots: &Roots,
+    ) -> Result<markdown::ParsedDocument> {
         // Every hit and miss uses one freshly guarded file snapshot. A
         // nonempty caller pin was already hashed/checked by source_guarded.
         let (canonical, raw) = source_guarded(path, pin, roots, "skill_rag_source_sha_drift")?;
