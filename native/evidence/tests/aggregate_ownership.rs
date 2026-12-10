@@ -164,3 +164,59 @@ fn malformed_journal_does_not_accept_invalid_snapshot_or_delta() {
         );
     }
 }
+
+#[test]
+fn streamed_journal_file_preserves_bytes_path_and_error_precedence() {
+    use boiled_evidence_core::{common::sha, journal, strict_json};
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("segment.jsonl");
+    let zero = "0".repeat(64);
+    let mut previous = zero.clone();
+    let mut raw = Vec::new();
+    for seq in 1..=32 {
+        let body = if seq == 1 {
+            json!({"snapshot":{"tasks":{"a":{"verified":true}},"component_overrides":{}}})
+        } else {
+            json!({"delta":{"tasks":{format!("task-{seq}"):{"data":"검증".repeat(1024)}}}})
+        };
+        let mut event = json!({"seq":seq,"prev_digest":previous,"kind":"fixture"});
+        event
+            .as_object_mut()
+            .unwrap()
+            .extend(body.as_object().unwrap().clone());
+        previous = sha(&strict_json::canonical(&event).unwrap());
+        event["digest"] = json!(previous);
+        raw.extend(event.to_string().as_bytes());
+        raw.push(b'\n');
+    }
+    for data in [
+        raw.clone(),
+        raw[..raw.len() - 1].to_vec(),
+        b"not-json\n".to_vec(),
+        vec![],
+    ] {
+        std::fs::write(&path, &data).unwrap();
+        for observe in [false, true] {
+            assert_eq!(
+                journal::fold_segment(&path, 0, &zero, false, observe),
+                journal::fold_segment_bytes(&data, 0, &zero, false, observe)
+            );
+        }
+    }
+    let mut corrupt = raw;
+    corrupt[10] ^= 1;
+    std::fs::write(&path, &corrupt).unwrap();
+    assert_eq!(
+        journal::fold_segment(&path, 0, &zero, false, false),
+        journal::fold_segment_bytes(&corrupt, 0, &zero, false, false)
+    );
+    std::fs::write(&path, vec![b'x'; 5_000_001]).unwrap();
+    assert_eq!(
+        journal::fold_segment(&path, 0, &zero, false, false).unwrap_err(),
+        "invalid_event_journal"
+    );
+    assert_eq!(
+        journal::fold_segment(&path, 0, &zero, true, false).unwrap_err(),
+        "invalid_journal_prefix"
+    );
+}

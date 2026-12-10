@@ -89,6 +89,57 @@ pub(crate) fn read_prefixed(path: &Path, maximum: u64, prefix: usize) -> Result<
     check(path, &Some(expected), "owned_file_changed")?;
     Ok(bytes)
 }
+// A parser can stop early, but file-boundary validation must still cover
+// the entire guarded read. The inner Result is withheld until the outer
+// file identity/size checks pass.
+pub(crate) fn read_guarded_stream<T>(
+    path: &Path,
+    maximum: u64,
+    consume: impl FnOnce(&mut dyn Read) -> Result<T>,
+) -> Result<Result<T>> {
+    require(maximum <= MAX_BYTES, "owned_read_limit")?;
+    let expected = inspect(path)?.ok_or("unsafe_owned_file")?;
+    require(expected.size <= maximum, "owned_read_limit")?;
+    let mut file = io(File::open(path))?;
+    require(
+        fingerprint(&file, "unsafe_owned_file")? == expected,
+        "owned_file_changed",
+    )?;
+    struct Track<R> {
+        reader: R,
+        error: Option<String>,
+    }
+    impl<R: Read> Read for Track<R> {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            let result = self.reader.read(out);
+            if let Err(e) = &result {
+                if e.kind() != std::io::ErrorKind::Interrupted && self.error.is_none() {
+                    self.error = Some(e.to_string());
+                }
+            }
+            result
+        }
+    }
+    let mut reader = Track {
+        reader: (&mut file).take(maximum + 1),
+        error: None,
+    };
+    let result = consume(&mut reader);
+    if let Some(e) = reader.error.take() {
+        return Err(e);
+    }
+    // Preserve full-file read/error precedence even on a rejected record.
+    io(std::io::copy(&mut reader, &mut std::io::sink()))?;
+    let count = maximum + 1 - reader.reader.limit();
+    drop(reader);
+    require(
+        count == expected.size && fingerprint(&file, "unsafe_owned_file")? == expected,
+        "owned_file_changed",
+    )?;
+    check(path, &Some(expected), "owned_file_changed")?;
+    Ok(result)
+}
+
 pub fn create(path: &Path, raw: &[u8]) -> Result<Stamp> {
     require(raw.len() as u64 <= MAX_BYTES, "owned_write_limit")?;
     location(path, "unsafe_owned_file")?;
@@ -169,4 +220,33 @@ pub fn append(path: &Path, raw: &[u8], maximum: u64) -> Result<()> {
         "owned_file_changed",
     )?;
     check(path, &Some(new), "owned_file_changed")
+}
+
+#[cfg(test)]
+mod guarded_stream_tests {
+    use super::*;
+    #[test]
+    fn file_boundary_failure_precedes_parser_failure() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("segment");
+        fs::write(&path, b"first\nsecond\n").unwrap();
+        let result = read_guarded_stream(&path, 128, |r| {
+            let mut prefix = [0u8; 2];
+            io(r.read_exact(&mut prefix))?;
+            // A cooperating writer changed the size during this read.
+            fs::write(&path, b"changed length").unwrap();
+            Err::<(), String>("parser_error".into())
+        });
+        assert_eq!(result.unwrap_err(), "owned_file_changed");
+    }
+    #[test]
+    fn early_consumer_failure_still_validates_complete_read() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("segment");
+        fs::write(&path, b"first\nsecond\n").unwrap();
+        let result =
+            read_guarded_stream(&path, 128, |_| Err::<(), String>("parser_error".into())).unwrap();
+        assert_eq!(result.unwrap_err(), "parser_error");
+        assert!(read_guarded_stream(&path, 1, |_| Ok(())).is_err());
+    }
 }

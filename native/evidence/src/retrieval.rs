@@ -1027,21 +1027,41 @@ fn chunk_sha_matches(content: &[u8], pin: &str) -> bool {
         .all(|(&b, pair)| pair[0] == HEX[(b >> 4) as usize] && pair[1] == HEX[(b & 15) as usize])
 }
 
-type Cache = BTreeMap<(PathBuf, String), Vec<u8>>;
+// Context has a 36,000-byte budget and a per-row overhead of 250;
+// at most 144 verified rows can be retained. A sorted small vector
+// preserves Path/str key comparison without allocating a lookup key.
+#[derive(Default)]
+struct Cache(Vec<(PathBuf, String, Vec<u8>)>);
+impl Cache {
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+    fn new() -> Self {
+        Self::default()
+    }
+    fn source(&mut self, path: &std::path::Path, pin: &str, roots: &Roots) -> Result<&[u8]> {
+        match self
+            .0
+            .binary_search_by(|(p, d, _)| p.as_path().cmp(path).then(d.as_str().cmp(pin)))
+        {
+            Ok(i) => Ok(&self.0[i].2),
+            Err(i) => {
+                let raw = source_verified_guarded(path, pin, roots)?;
+                self.0.insert(i, (path.to_owned(), pin.to_owned(), raw));
+                Ok(&self.0[i].2)
+            }
+        }
+    }
+}
+
 fn verify_hit(hit: &Value, roots: &Roots, cache: &mut Cache) -> Result<()> {
     verify_view(HitView::Json(hit), roots, cache)
 }
 fn verify_view(hit: HitView<'_>, roots: &Roots, cache: &mut Cache) -> Result<()> {
-    let path = PathBuf::from(hit.source_path()?);
+    let path = std::path::Path::new(hit.source_path()?);
     let digest = hit.source_sha()?;
-    let raw = match cache.entry((path, digest.to_owned())) {
-        std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-        std::collections::btree_map::Entry::Vacant(entry) => {
-            let (path, pin) = entry.key();
-            let raw = source_verified_guarded(path, pin, roots)?;
-            entry.insert(raw)
-        }
-    };
+    let raw = cache.source(path, digest, roots)?;
     let (start, end) = hit.span()?;
     let content = raw
         .get(start..end)

@@ -12,7 +12,7 @@ use std::{
 mod rebuild_cache;
 pub use rebuild_cache::{CacheReport, RebuildCache};
 mod prefix_index;
-pub use prefix_index::VerifiedPrefixIndex;
+pub use prefix_index::{PinnedCheckpoint, VerifiedPrefixIndex};
 
 pub const VERSION: &str = "agent-flow-skill-rag-store.v1";
 const SCHEMA: &str = include_str!("../schema.sql");
@@ -167,7 +167,8 @@ pub struct Entry {
     #[serde(default)]
     pub skipped_references: u64,
 }
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 struct Stats {
     skills: u64,
     sources: u64,

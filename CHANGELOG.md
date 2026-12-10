@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support verified mutable v2 suffix replacement and explicitly pinned checkpoint recovery for Rust hosts; stream guarded journal replay, borrow verified-source cache lookup keys and add opt-in macOS allocation stack diagnostics. See [mutable index and allocation measurements](docs/native-v0220-mutable-checkpoint-callsites-verification.md).
+
 - Add process-owned verified append-only v2 SQL indexing for Rust hosts, move unobserved journal state, avoid provider count strings and temporary cache projections, and keep typed RAG candidates through verification. See [prefix and aggregate measurements](docs/native-v0220-prefix-aggregate-verification.md).
 
 - Keep native SQL candidates typed through ranking and diversity selection, stream canonical journal digests, and avoid normalized copies for ordinary XML guard checks. See [retrieval and digest verification](docs/native-v0220-retrieval-boundary-verification.md).

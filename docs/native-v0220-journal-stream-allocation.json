@@ -1,0 +1,332 @@
+{
+  "pairs": 7,
+  "warmups": 1,
+  "cases": {
+    "128": {
+      "events": 128,
+      "before": [
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204063,
+            "peak_requested_live_delta": 28442966,
+            "reallocation_calls": 0,
+            "requested_bytes": 31397946,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204063,
+            "peak_requested_live_delta": 28442966,
+            "reallocation_calls": 0,
+            "requested_bytes": 31397946,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204063,
+            "peak_requested_live_delta": 28442966,
+            "reallocation_calls": 0,
+            "requested_bytes": 31397946,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204063,
+            "peak_requested_live_delta": 28442966,
+            "reallocation_calls": 0,
+            "requested_bytes": 31397946,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204063,
+            "peak_requested_live_delta": 28442966,
+            "reallocation_calls": 0,
+            "requested_bytes": 31397946,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204063,
+            "peak_requested_live_delta": 28442966,
+            "reallocation_calls": 0,
+            "requested_bytes": 31397946,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204063,
+            "peak_requested_live_delta": 28442966,
+            "reallocation_calls": 0,
+            "requested_bytes": 31397946,
+            "retained_requested_live_delta": 25194165
+          }
+        }
+      ],
+      "after": [
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204064,
+            "peak_requested_live_delta": 25244070,
+            "reallocation_calls": 2,
+            "requested_bytes": 28223626,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204064,
+            "peak_requested_live_delta": 25244070,
+            "reallocation_calls": 2,
+            "requested_bytes": 28223626,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204064,
+            "peak_requested_live_delta": 25244070,
+            "reallocation_calls": 2,
+            "requested_bytes": 28223626,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204064,
+            "peak_requested_live_delta": 25244070,
+            "reallocation_calls": 2,
+            "requested_bytes": 28223626,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204064,
+            "peak_requested_live_delta": 25244070,
+            "reallocation_calls": 2,
+            "requested_bytes": 28223626,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204064,
+            "peak_requested_live_delta": 25244070,
+            "reallocation_calls": 2,
+            "requested_bytes": 28223626,
+            "retained_requested_live_delta": 25194165
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177",
+          "rust_allocator": {
+            "allocation_calls": 204064,
+            "peak_requested_live_delta": 25244070,
+            "reallocation_calls": 2,
+            "requested_bytes": 28223626,
+            "retained_requested_live_delta": 25194165
+          }
+        }
+      ],
+      "result_sha256": "30a332d41d39b984cd7b1cb1fee517747fb480e1f487187aac7c49152fa43177"
+    },
+    "16": {
+      "events": 16,
+      "before": [
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25499,
+            "peak_requested_live_delta": 3563752,
+            "reallocation_calls": 0,
+            "requested_bytes": 3913471,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25499,
+            "peak_requested_live_delta": 3563752,
+            "reallocation_calls": 0,
+            "requested_bytes": 3913471,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25499,
+            "peak_requested_live_delta": 3563752,
+            "reallocation_calls": 0,
+            "requested_bytes": 3913471,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25499,
+            "peak_requested_live_delta": 3563752,
+            "reallocation_calls": 0,
+            "requested_bytes": 3913471,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25499,
+            "peak_requested_live_delta": 3563752,
+            "reallocation_calls": 0,
+            "requested_bytes": 3913471,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25499,
+            "peak_requested_live_delta": 3563752,
+            "reallocation_calls": 0,
+            "requested_bytes": 3913471,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25499,
+            "peak_requested_live_delta": 3563752,
+            "reallocation_calls": 0,
+            "requested_bytes": 3913471,
+            "retained_requested_live_delta": 3149812
+          }
+        }
+      ],
+      "after": [
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25500,
+            "peak_requested_live_delta": 3199717,
+            "reallocation_calls": 2,
+            "requested_bytes": 3574012,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25500,
+            "peak_requested_live_delta": 3199717,
+            "reallocation_calls": 2,
+            "requested_bytes": 3574012,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25500,
+            "peak_requested_live_delta": 3199717,
+            "reallocation_calls": 2,
+            "requested_bytes": 3574012,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25500,
+            "peak_requested_live_delta": 3199717,
+            "reallocation_calls": 2,
+            "requested_bytes": 3574012,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25500,
+            "peak_requested_live_delta": 3199717,
+            "reallocation_calls": 2,
+            "requested_bytes": 3574012,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25500,
+            "peak_requested_live_delta": 3199717,
+            "reallocation_calls": 2,
+            "requested_bytes": 3574012,
+            "retained_requested_live_delta": 3149812
+          }
+        },
+        {
+          "case": "journal-file",
+          "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d",
+          "rust_allocator": {
+            "allocation_calls": 25500,
+            "peak_requested_live_delta": 3199717,
+            "reallocation_calls": 2,
+            "requested_bytes": 3574012,
+            "retained_requested_live_delta": 3149812
+          }
+        }
+      ],
+      "result_sha256": "3180f9890ef66c2a500cf611780e863ca0c0c9e5247a6016aec51eb38b70844d"
+    }
+  },
+  "baseline_sha256": "7576e6da49b6d64a5172625730d4fb347e1f7cda49a2331bb090bb70f7e3bf48",
+  "candidate_sha256": "079c39cbbcbeac15eaf2f51e81f04345f6de03918eb6f31314bc7fd17afb6714"
+}

@@ -1,15 +1,21 @@
-//! Process-owned, append-only v2 index. No prior published DB is trusted.
+//! Process-owned v2 index with verified ordered-prefix reuse.
 use super::*;
+mod checkpoint;
+pub use checkpoint::PinnedCheckpoint;
 
 const MAX_INDEX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 const MIN_INDEX_BYTES: u64 = 1024 * 1024;
 const MAX_MANIFEST_BYTES: usize = 64 * 1024 * 1024;
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Source {
     path: PathBuf,
     owner: String,
     canonical: String,
     digest: String,
+    cumulative: Stats,
+    last_row: i64,
 }
 impl Source {
     fn payload_bytes(&self) -> usize {
@@ -21,13 +27,12 @@ impl Source {
             .saturating_add(self.canonical.len())
             .saturating_add(self.digest.len())
     }
-    fn verify(&self, entry: &Entry, roots: &Roots) -> Result<()> {
-        require(
-            self.path == entry.path && self.owner == entry.name,
-            "skill_rag_prefix_changed_rebuild_required",
-        )?;
-        // Revalidate the current caller pin, current roots and actual file
-        // identity. Never authorize reuse from a mutable published database.
+    fn matches(&self, entry: &Entry, roots: &Roots) -> Result<bool> {
+        if self.path != entry.path || self.owner != entry.name {
+            return Ok(false);
+        }
+        // A changed source is eligible for suffix replacement only when its
+        // current caller pin is valid. Do not hide a failed guarded read.
         let (canonical, raw) = source_guarded(
             &entry.path,
             entry.sha256.as_deref(),
@@ -40,15 +45,12 @@ impl Source {
             .filter(|p| !p.is_empty())
             .map(str::to_owned)
             .unwrap_or_else(|| sha(&raw));
-        require(
-            display(&canonical)? == self.canonical && digest == self.digest,
-            "skill_rag_prefix_changed_rebuild_required",
-        )
+        Ok(display(&canonical)? == self.canonical && digest == self.digest)
     }
 }
 
 /// A private, temporary SQLite index with a verified ordered manifest.
-/// Only append-only main-source manifests are supported. No API loads a
+/// Main-source manifests only. No API loads a
 /// previously published index into this state. Drop discards the private DB.
 pub struct VerifiedPrefixIndex {
     conn: Connection,
@@ -56,6 +58,7 @@ pub struct VerifiedPrefixIndex {
     sources: Vec<Source>,
     stats: Stats,
     manifest_bytes: usize,
+    max_index_bytes: u64,
 }
 impl VerifiedPrefixIndex {
     /// Bound SQLite database pages (not journal, backup or total process
@@ -69,12 +72,7 @@ impl VerifiedPrefixIndex {
             .prefix(".evidence-prefix-")
             .tempdir())?;
         let conn = sql(Connection::open(directory.path().join("private.sqlite3")))?;
-        let page_size: i64 = sql(conn.query_row("PRAGMA page_size", [], |r| r.get(0)))?;
-        require(page_size > 0, "skill_rag_prefix_index_budget_invalid")?;
-        let pages = max_index_bytes as i64 / page_size;
-        let actual: i64 =
-            sql(conn.query_row(&format!("PRAGMA max_page_count={pages}"), [], |r| r.get(0)))?;
-        require(actual <= pages, "skill_rag_prefix_index_budget_invalid")?;
+        page_budget(&conn, max_index_bytes)?;
         sql(conn.execute_batch(SCHEMA_V2))?;
         Ok(Self {
             conn,
@@ -82,6 +80,7 @@ impl VerifiedPrefixIndex {
             sources: Vec::new(),
             stats: Stats::default(),
             manifest_bytes: 0,
+            max_index_bytes,
         })
     }
 
@@ -100,9 +99,33 @@ impl VerifiedPrefixIndex {
         entries: Vec<Entry>,
         paths: &[PathBuf],
     ) -> Result<Value> {
+        self.update(db, entries, paths, false)
+    }
+
+    /// Reuse the longest verified identical prefix and transactionally
+    /// replace the remaining suffix. Supports modifications, deletions,
+    /// insertions and reorderings; rowids match a fresh ordered v2 build.
+    /// Attachments still require the ordinary builder. If publication fails
+    /// after private commit, retry the same complete manifest.
+    pub fn replace_suffix_and_publish(
+        &mut self,
+        db: &Path,
+        entries: Vec<Entry>,
+        paths: &[PathBuf],
+    ) -> Result<Value> {
+        self.update(db, entries, paths, true)
+    }
+
+    fn update(
+        &mut self,
+        db: &Path,
+        entries: Vec<Entry>,
+        paths: &[PathBuf],
+        replace_suffix: bool,
+    ) -> Result<Value> {
         require(entries.len() <= 50_000, "evidence_rag_source_count_limit")?;
         require(
-            entries.len() >= self.sources.len(),
+            replace_suffix || entries.len() >= self.sources.len(),
             "skill_rag_prefix_changed_rebuild_required",
         )?;
         require(
@@ -113,20 +136,49 @@ impl VerifiedPrefixIndex {
         )?;
         let (dest, replacing) = destination(db, Format::V2)?;
         let roots = Roots::new(paths)?;
+        let mut prefix = 0usize;
         for (old, entry) in self.sources.iter().zip(&entries) {
-            old.verify(entry, &roots)?;
+            if !old.matches(entry, &roots)? {
+                require(replace_suffix, "skill_rag_prefix_changed_rebuild_required")?;
+                break;
+            }
+            prefix += 1;
+        }
+        // With no reusable source there is no benefit in deleting every
+        // existing FTS posting. Build a fresh private instance instead.
+        if replace_suffix && prefix == 0 && !self.sources.is_empty() {
+            let mut fresh = Self::new(self.max_index_bytes)?;
+            let result = fresh.append_and_publish(db, entries, paths)?;
+            *self = fresh;
+            return Ok(result);
         }
         let tx = sql(self.conn.transaction())?;
-        let last: i64 = sql(tx.query_row(
-            "SELECT coalesce(max(chunk_row),0) FROM source_chunks",
-            [],
-            |r| r.get(0),
-        ))?;
-        let mut stats = self.stats.clone();
+        let checkpoint = self.sources[..prefix].last();
+        let last = checkpoint.map_or(0, |s| s.last_row);
+        let mut stats = checkpoint.map_or_else(Stats::default, |s| s.cumulative.clone());
         let mut added = Vec::new();
-        let mut manifest_bytes = self.manifest_bytes;
+        let mut manifest_bytes = self.manifest_bytes
+            - self.sources[prefix..]
+                .iter()
+                .map(Source::payload_bytes)
+                .sum::<usize>();
+        if prefix < self.sources.len() {
+            // External-content FTS deletion must use the old indexed
+            // values before canonical rows disappear. Delete dependents
+            // before their referenced chunks/documents.
+            sql(tx.execute("INSERT INTO chunk_fts(chunk_fts,rowid,chunk_id,skill_name,description,heading,facets,content)
+                SELECT 'delete',rowid,chunk_id,skill_name,description,heading,facets,content
+                FROM chunk_fts_content_view WHERE rowid>?",[last]))?;
+            for statement in [
+                "DELETE FROM chunk_relations WHERE from_chunk IN (SELECT chunk_id FROM source_chunks WHERE chunk_row>?)",
+                "DELETE FROM chunk_facets WHERE chunk_id IN (SELECT chunk_id FROM source_chunks WHERE chunk_row>?)",
+                "DELETE FROM chunk_projection WHERE rowid>?",
+                "DELETE FROM source_chunks WHERE chunk_row>?",
+            ]{sql(tx.execute(statement,[last]))?;}
+            sql(tx.execute("DELETE FROM source_documents WHERE id>?", [prefix as i64]))?;
+        }
         let mut writer = Writer::new(&tx, Format::V2)?;
-        for entry in entries.into_iter().skip(self.sources.len()) {
+        for entry in entries.into_iter().skip(prefix) {
             require(!entry.name.is_empty(), "evidence_rag_owner_required")?;
             let parsed = markdown::parse_guarded(&entry.path, entry.sha256.as_deref(), &roots)?;
             writer.insert_source(&parsed, &entry.name, "skill", &mut stats)?;
@@ -136,6 +188,12 @@ impl VerifiedPrefixIndex {
                 owner: entry.name,
                 canonical: parsed.path,
                 digest: parsed.source_sha256,
+                cumulative: stats.clone(),
+                last_row: sql(tx.query_row(
+                    "SELECT coalesce(max(chunk_row),0) FROM source_chunks",
+                    [],
+                    |r| r.get(0),
+                ))?,
             };
             manifest_bytes = manifest_bytes.saturating_add(source.payload_bytes());
             require(
@@ -158,6 +216,7 @@ impl VerifiedPrefixIndex {
         check(&tx)?;
         check_v2(&tx)?;
         sql(tx.commit())?;
+        self.sources.truncate(prefix);
         self.sources.extend(added);
         self.stats = stats;
         self.manifest_bytes = manifest_bytes;
@@ -170,4 +229,17 @@ impl VerifiedPrefixIndex {
             .backup(rusqlite::MAIN_DB, &candidate, rusqlite::backup::NO_PROGRESS))?;
         publish_candidate(candidate, &dest, replacing, Format::V2, &self.stats)
     }
+}
+
+fn page_budget(conn: &Connection, max_index_bytes: u64) -> Result<()> {
+    require(
+        (MIN_INDEX_BYTES..=MAX_INDEX_BYTES).contains(&max_index_bytes),
+        "skill_rag_prefix_index_budget_invalid",
+    )?;
+    let page_size: i64 = sql(conn.query_row("PRAGMA page_size", [], |r| r.get(0)))?;
+    require(page_size > 0, "skill_rag_prefix_index_budget_invalid")?;
+    let pages = max_index_bytes as i64 / page_size;
+    let actual: i64 =
+        sql(conn.query_row(&format!("PRAGMA max_page_count={pages}"), [], |r| r.get(0)))?;
+    require(actual <= pages, "skill_rag_prefix_index_budget_invalid")
 }

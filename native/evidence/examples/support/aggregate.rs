@@ -37,3 +37,26 @@ pub fn provider_rows(n: usize) -> Vec<Value> {
         "cached_input_tokens":if i%4==0{0}else{400},"cache_write_tokens":100,
         "cache_write_30m_tokens":100,"cache_write_12h_tokens":0,"reasoning_tokens":7,"stream_event_count":16})).collect()
 }
+
+pub fn journal_balanced_fixture(events: usize, per_event: usize) -> Vec<u8> {
+    let mut previous = "0".repeat(64);
+    let mut raw = Vec::new();
+    for i in 0..events {
+        let tasks:serde_json::Map<_,_>=(0..per_event).map(|j|(
+            format!("task-{:06}",i*per_event+j),
+            json!({"status":"verified","detail":"transaction snapshot evidence 검증 ".repeat(3),"metrics":{"duration":j,"count":42}})
+        )).collect();
+        let mut event = json!({"seq":i+1,"prev_digest":previous,"kind":"fixture"});
+        if i == 0 {
+            event["snapshot"] = json!({"tasks":tasks,"component_overrides":{}});
+        } else {
+            event["delta"] = json!({"tasks":tasks});
+        }
+        previous = sha(&strict_json::canonical(&event).unwrap());
+        event["digest"] = json!(previous);
+        raw.extend(event.to_string().as_bytes());
+        raw.push(b'\n');
+    }
+    assert!(raw.len() <= 5_000_000);
+    raw
+}

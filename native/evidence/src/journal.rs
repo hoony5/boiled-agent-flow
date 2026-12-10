@@ -175,21 +175,35 @@ pub fn fold_segment(
     observe: bool,
 ) -> Result<Value> {
     prefix(seq, previous, has)?;
-    let raw = owned_io::read(path, journal_io::LEGACY_LIMIT).map_err(|e| {
+    use std::io::{BufRead, BufReader};
+    owned_io::read_guarded_stream(path, journal_io::LEGACY_LIMIT, |reader| {
+        let mut reader = BufReader::new(reader);
+        let mut fold = SegmentFold::new(seq, previous, has, observe);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let n = io(reader.read_until(b'\n', &mut line))?;
+            if n == 0 {
+                break;
+            }
+            fold.line(&line)?;
+        }
+        Ok(fold.finish())
+    })
+    .map_err(|e| {
         if e == "owned_file_changed" {
             "state_out_of_sync_use_repair".to_owned()
         } else {
             "invalid_event_journal".to_owned()
         }
-    })?;
-    fold_segment_bytes(&raw, seq, previous, has, observe)
+    })?
 }
 
 pub fn fold_segment_bytes(
     raw: &[u8],
-    mut seq: u64,
+    seq: u64,
     previous: &str,
-    mut has: bool,
+    has: bool,
     observe: bool,
 ) -> Result<Value> {
     prefix(seq, previous, has)?;
@@ -197,32 +211,64 @@ pub fn fold_segment_bytes(
         raw.len() as u64 <= journal_io::LEGACY_LIMIT,
         "invalid_event_journal",
     )?;
-    let mut previous = previous.to_owned();
-    let mut snapshot = false;
-    let mut patch = json!({"tasks":{}});
-    let mut events = Vec::new();
+    let mut fold = SegmentFold::new(seq, previous, has, observe);
     for line in raw.split_inclusive(|b| *b == b'\n') {
+        fold.line(line)?;
+    }
+    Ok(fold.finish())
+}
+struct SegmentFold {
+    seq: u64,
+    previous: String,
+    has: bool,
+    snapshot: bool,
+    patch: Value,
+    events: Vec<Value>,
+    observe: bool,
+}
+impl SegmentFold {
+    fn new(seq: u64, previous: &str, has: bool, observe: bool) -> Self {
+        Self {
+            seq,
+            previous: previous.to_owned(),
+            has,
+            snapshot: false,
+            patch: json!({"tasks":{}}),
+            events: Vec::new(),
+            observe,
+        }
+    }
+    fn line(&mut self, line: &[u8]) -> Result<()> {
         require(line.last() == Some(&b'\n'), "invalid_event_record")?;
-        seq = seq.checked_add(1).ok_or("corrupt_event_chain")?;
+        self.seq = self.seq.checked_add(1).ok_or("corrupt_event_chain")?;
         let mut event = strict_json::object(line).map_err(|_| "invalid_event_record")?;
         let digest = match event.as_object_mut().unwrap().remove("digest") {
             Some(Value::String(s)) => s,
             _ => return Err("corrupt_event_chain".into()),
         };
-        check_event(&event, seq, &previous)?;
+        check_event(&event, self.seq, &self.previous)?;
         require(
             digest_ok(&digest) && strict_json::canonical_sha256(&event)? == digest,
             "corrupt_event_chain",
         )?;
-        apply_event(&mut patch, &mut event, &mut has, &mut snapshot, observe)?;
-        if observe {
+        apply_event(
+            &mut self.patch,
+            &mut event,
+            &mut self.has,
+            &mut self.snapshot,
+            self.observe,
+        )?;
+        if self.observe {
             event["digest"] = json!(digest);
-            events.push(event);
+            self.events.push(event);
         }
-        previous = digest;
+        self.previous = digest;
+        Ok(())
     }
-    let mut result = json!({"seq":seq,"last_digest":previous,"has_state":has,"snapshot":snapshot});
-    result["patch"] = patch;
-    result["events"] = Value::Array(events);
-    Ok(result)
+    fn finish(self) -> Value {
+        let mut result = json!({"seq":self.seq,"last_digest":self.previous,"has_state":self.has,"snapshot":self.snapshot});
+        result["patch"] = self.patch;
+        result["events"] = Value::Array(self.events);
+        result
+    }
 }

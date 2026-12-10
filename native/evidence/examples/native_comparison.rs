@@ -447,6 +447,13 @@ fn journal_aggregate(before: &Path, after: &Path) -> Value {
             cases.insert(format!("journal_{n}_{observe}"), result);
         }
     }
+    let raw = aggregate::journal_balanced_fixture(128, 128);
+    let file = d.path().join("journal-balanced.jsonl");
+    std::fs::write(&file, &raw).unwrap();
+    let request = json!({"op":"journal_fold_segment","path":file,"seq":0,"previous":"0".repeat(64),"has_state":false,"observe":false});
+    let mut value = compare(before, after, &request, 15);
+    value["input_bytes"] = json!(raw.len());
+    cases.insert("journal_balanced_128x128".into(), value);
     for n in [2000, 20000] {
         let rows = aggregate::provider_rows(n);
         let request = json!({"op":"provider_round_summary","rows":rows,"tariff":["1","0.1","1.25","2.5","5"],"ttl":"30m","elapsed_ms":10});

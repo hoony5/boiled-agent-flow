@@ -3,6 +3,8 @@
 //! allocator overhead, OS working set, or a production latency benchmark.
 #[path = "support/aggregate.rs"]
 mod aggregate;
+#[path = "support/callsites.rs"]
+mod callsites;
 use boiled_evidence_core::{common::sha, markdown, sse};
 use serde_json::json;
 use std::{
@@ -27,6 +29,7 @@ unsafe impl GlobalAlloc for Counted {
             ALLOCS.fetch_add(1, Relaxed);
             REQUESTED.fetch_add(l.size(), Relaxed);
             add(l.size());
+            callsites::record(l.size(), false);
         }
         ptr
     }
@@ -36,6 +39,7 @@ unsafe impl GlobalAlloc for Counted {
             ALLOCS.fetch_add(1, Relaxed);
             REQUESTED.fetch_add(l.size(), Relaxed);
             add(l.size());
+            callsites::record(l.size(), false);
         }
         ptr
     }
@@ -48,6 +52,7 @@ unsafe impl GlobalAlloc for Counted {
         if !ptr.is_null() {
             REALLOCS.fetch_add(1, Relaxed);
             REQUESTED.fetch_add(n, Relaxed);
+            callsites::record(n, true);
             if n >= l.size() {
                 add(n - l.size());
             } else {
@@ -69,6 +74,7 @@ struct Mark {
 fn begin() -> Mark {
     let live = LIVE.load(Relaxed);
     PEAK.store(live, Relaxed);
+    callsites::begin();
     Mark {
         live,
         allocs: ALLOCS.load(Relaxed),
@@ -77,6 +83,7 @@ fn begin() -> Mark {
     }
 }
 fn finish(m: Mark) -> serde_json::Value {
+    callsites::end();
     let peak = PEAK.load(Relaxed);
     let live = LIVE.load(Relaxed);
     let allocations = ALLOCS.load(Relaxed) - m.allocs;
@@ -87,8 +94,67 @@ fn finish(m: Mark) -> serde_json::Value {
 }
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    callsites::configure(args.iter().any(|s| s == "--callsites"));
     let case = &args[0];
-    let (result, memory) = if matches!(case.as_str(), "journal-quiet" | "journal-observe") {
+    let (result, memory) = if case == "journal-file" {
+        let n: usize = args[1].parse().unwrap();
+        let raw = aggregate::journal_balanced_fixture(n, 128);
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("segment.jsonl");
+        std::fs::write(&path, &raw).unwrap();
+        drop(raw);
+        let zero = "0".repeat(64);
+        let run =
+            || boiled_evidence_core::journal::fold_segment(&path, 0, &zero, false, false).unwrap();
+        drop(run());
+        let m = begin();
+        let result = run();
+        let memory = finish(m);
+        (result, memory)
+    } else if matches!(case.as_str(), "rag-search" | "rag-rebuild") {
+        use boiled_evidence_core::{retrieval, store};
+        let n: usize = args[1].parse().unwrap();
+        assert!((1..=500).contains(&n));
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("corpus");
+        std::fs::create_dir(&root).unwrap();
+        let db = d.path().join("index.db");
+        let entries: Vec<_> = (0..n)
+            .map(|i| {
+                let path = root.join(format!("source-{i:04}.md"));
+                let mut text =
+                    format!("---\nname: owner-{i:04}\ndescription: transaction recovery\n---\n");
+                for j in 0..12 {
+                    let body = if j % 4 == 0 {
+                        "Do not omit constraints. 검증."
+                    } else {
+                        "Run transaction rollback and preserve recovery evidence."
+                    };
+                    text.push_str(&format!("## Procedure {j}\n{body}\n"));
+                }
+                std::fs::write(&path, &text).unwrap();
+                json!({"name":format!("owner-{i:04}"),"path":path,"sha256":sha(text.as_bytes())})
+            })
+            .collect();
+        let manifest = || serde_json::from_value::<Vec<store::Entry>>(json!(entries)).unwrap();
+        store::rebuild_v2(&db, manifest(), &[root.clone()]).unwrap();
+        if case == "rag-search" {
+            let request = json!({"db":db,"roots":[root],"question":"verify transaction rollback recovery evidence","budget_bytes":16000});
+            let args = || serde_json::from_value::<retrieval::Search>(request.clone()).unwrap();
+            drop(retrieval::search(args()).unwrap());
+            let args = args();
+            let m = begin();
+            let result = retrieval::search(args).unwrap();
+            let memory = finish(m);
+            (result, memory)
+        } else {
+            let entries = manifest();
+            let m = begin();
+            let result = store::rebuild_v2(&db, entries, &[root]).unwrap();
+            let memory = finish(m);
+            (result, memory)
+        }
+    } else if matches!(case.as_str(), "journal-quiet" | "journal-observe") {
         let n: usize = args[1].parse().unwrap();
         let raw = aggregate::journal_fixture(n);
         let zero = "0".repeat(64);
@@ -231,8 +297,10 @@ fn main() {
         let memory = finish(m);
         (result, memory)
     };
-    println!(
-        "{}",
-        json!({"case":case,"result_sha256":sha(result.to_string().as_bytes()),"rust_allocator":memory})
-    );
+    let mut receipt = json!({"case":case,"result_sha256":sha(result.to_string().as_bytes()),"rust_allocator":memory});
+    let profile = callsites::report();
+    if !profile.is_null() {
+        receipt["callsites"] = profile;
+    }
+    println!("{receipt}");
 }

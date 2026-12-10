@@ -277,3 +277,248 @@ fn verified_prefix_comparison() {
         "scope":"all original sources reverified, append new SQL and FTS rows, full integrity checks and complete SQLite backup publication; no attachment reuse or external prior-index trust"})
     );
 }
+
+#[test]
+fn mutable_suffix_matches_fresh_after_edits_deletions_reorders_and_empty() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let mut m = entries(&root, 24, 12);
+    let out = d.path().join("mutable.db");
+    let fresh = d.path().join("fresh.db");
+    let mut index = store::VerifiedPrefixIndex::new(32 * 1024 * 1024).unwrap();
+    index
+        .append_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    let path = PathBuf::from(m[18]["path"].as_str().unwrap());
+    let mut text = fs::read_to_string(&path).unwrap();
+    text.push_str("\n## New constraint\nAlways verify rollback before recovery.\n");
+    fs::write(&path, &text).unwrap();
+    m[18]["sha256"] = json!(sha(text.as_bytes()));
+    for step in 0..6 {
+        match step {
+            0 => {}
+            1 => {
+                m.remove(10);
+            }
+            2 => m.swap(1, 3),
+            3 => m[4]["name"] = json!("renamed"),
+            4 => m.truncate(5),
+            5 => m.clear(),
+            _ => unreachable!(),
+        }
+        let got = index
+            .replace_suffix_and_publish(&out, manifest(&m), &roots)
+            .unwrap();
+        let expected = store::rebuild_v2(&fresh, manifest(&m), &roots).unwrap();
+        assert_eq!(receipt(got), receipt(expected));
+        same(&out, &fresh);
+        compare_queries(&out, &fresh, &root);
+        assert_eq!(index.source_count(), m.len());
+    }
+    let new = entries(&root, 3, 3);
+    index
+        .append_and_publish(&out, manifest(&new), &roots)
+        .unwrap();
+    store::rebuild_v2(&fresh, manifest(&new), &roots).unwrap();
+    same(&out, &fresh);
+}
+
+#[test]
+fn mutable_suffix_failure_keeps_existing_database_and_prefix() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let m = entries(&root, 10, 12);
+    let out = d.path().join("mutable.db");
+    let fresh = d.path().join("fresh.db");
+    let mut index = store::VerifiedPrefixIndex::new(8 * 1024 * 1024).unwrap();
+    index
+        .append_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    let original = fs::read(&out).unwrap();
+    let mut changed = m.clone();
+    changed.remove(5);
+    changed[6]["sha256"] = json!("0".repeat(64));
+    assert!(index
+        .replace_suffix_and_publish(&out, manifest(&changed), &roots)
+        .is_err());
+    assert_eq!(index.source_count(), 10);
+    assert_eq!(fs::read(&out).unwrap(), original);
+    changed[6]["sha256"] = m[7]["sha256"].clone();
+    index
+        .replace_suffix_and_publish(&out, manifest(&changed), &roots)
+        .unwrap();
+    store::rebuild_v2(&fresh, manifest(&changed), &roots).unwrap();
+    same(&out, &fresh);
+}
+#[test]
+#[ignore = "manual mutable suffix benchmark"]
+fn mutable_suffix_comparison() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let out = d.path().join("suffix.db");
+    let fresh = d.path().join("fresh.db");
+    let mut report = Vec::new();
+    for (name, prefix) in [
+        ("late_edit", 490usize),
+        ("mid_edit", 250),
+        ("early_edit", 0),
+        ("delete_tail", 450),
+    ] {
+        let mut times = [vec![], vec![]];
+        for i in 0..6 {
+            let m = entries(&root, 500, 16);
+            let mut index = store::VerifiedPrefixIndex::new(128 * 1024 * 1024).unwrap();
+            index
+                .append_and_publish(&out, manifest(&m), &roots)
+                .unwrap();
+            let mut changed = m;
+            if name == "delete_tail" {
+                changed.truncate(prefix);
+            } else {
+                let path = PathBuf::from(changed[prefix]["path"].as_str().unwrap());
+                let mut text = fs::read_to_string(&path).unwrap();
+                text.push_str("\n## Additional constraint\nNever skip source verification.\n");
+                fs::write(&path, &text).unwrap();
+                changed[prefix]["sha256"] = json!(sha(text.as_bytes()));
+            }
+            let mut receipts = [None, None];
+            for arm in if i % 2 == 0 { [0, 1] } else { [1, 0] } {
+                let t = Instant::now();
+                let result = if arm == 0 {
+                    store::rebuild_v2(&fresh, manifest(&changed), &roots)
+                } else {
+                    index.replace_suffix_and_publish(&out, manifest(&changed), &roots)
+                }
+                .unwrap();
+                if i > 0 {
+                    times[arm].push(t.elapsed().as_secs_f64() * 1000.0);
+                }
+                receipts[arm] = Some(receipt(result));
+            }
+            assert_eq!(receipts[0], receipts[1]);
+            same(&out, &fresh);
+            if i == 0 {
+                compare_queries(&out, &fresh, &root);
+            }
+        }
+        let [before, after] = times;
+        report.push(json!({"case":name,"sources":500,"reused_prefix":prefix,"before":stats(before),"after":stats(after),
+            "fresh_bytes":fs::metadata(&fresh).unwrap().len(),"suffix_bytes":fs::metadata(&out).unwrap().len()}));
+    }
+    println!(
+        "MUTABLE_SUFFIX={}",
+        json!({"pairs":5,"warmups":1,"cases":report})
+    );
+}
+
+#[test]
+fn pinned_checkpoint_restores_only_authenticated_current_manifest() {
+    use store::PinnedCheckpoint;
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let m = entries(&root, 12, 8);
+    let out = d.path().join("public.db");
+    let cp = d.path().join("checkpoint.db");
+    let fresh = d.path().join("fresh.db");
+    let producer = sha(b"fixture producer identity");
+    let mut index = store::VerifiedPrefixIndex::new(32 * 1024 * 1024).unwrap();
+    assert!(index.checkpoint(&cp, &producer).is_err());
+    index
+        .append_and_publish(&out, manifest(&m[..8]), &roots)
+        .unwrap();
+    let receipt = index.checkpoint(&cp, &producer).unwrap();
+    let pin = sha(&receipt);
+    let bytes = fs::read(&cp).unwrap();
+    assert!(index.checkpoint(&cp, &producer).is_err());
+    assert_eq!(fs::read(&cp).unwrap(), bytes);
+    drop(index);
+    let pinned = || PinnedCheckpoint {
+        database: &cp,
+        receipt: &receipt,
+        receipt_sha256: &pin,
+        producer_sha256: &producer,
+    };
+    let restore = |checkpoint, entries, roots: &[PathBuf]| {
+        store::VerifiedPrefixIndex::restore_pinned(checkpoint, 32 * 1024 * 1024, entries, roots)
+    };
+    let bad_producer = sha(b"different producer");
+    assert!(restore(
+        PinnedCheckpoint {
+            producer_sha256: &bad_producer,
+            ..pinned()
+        },
+        manifest(&m[..8]),
+        &roots
+    )
+    .is_err());
+    let wrong_pin = "0".repeat(64);
+    assert!(restore(
+        PinnedCheckpoint {
+            receipt_sha256: &wrong_pin,
+            ..pinned()
+        },
+        manifest(&m[..8]),
+        &roots
+    )
+    .is_err());
+    assert!(restore(pinned(), manifest(&m[..7]), &roots).is_err());
+    let outside = d.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    assert!(restore(pinned(), manifest(&m[..8]), &[outside]).is_err());
+    let mut forged = bytes.clone();
+    let last = forged.len() - 1;
+    forged[last] ^= 1;
+    fs::write(&cp, &forged).unwrap();
+    assert!(restore(pinned(), manifest(&m[..8]), &roots).is_err());
+    fs::write(&cp, &bytes).unwrap();
+    let source = PathBuf::from(m[2]["path"].as_str().unwrap());
+    let raw = fs::read(&source).unwrap();
+    fs::write(&source, b"changed").unwrap();
+    let mut altered = m[..8].to_vec();
+    altered[2]["sha256"] = json!(sha(b"changed"));
+    assert!(restore(pinned(), manifest(&altered), &roots).is_err());
+    fs::write(&source, raw).unwrap();
+    // Restoring never imports the public output, even if it has changed.
+    let conn = Connection::open(&out).unwrap();
+    conn.execute("UPDATE source_chunks SET content='tampered'", [])
+        .unwrap();
+    drop(conn);
+    let mut restored = restore(pinned(), manifest(&m[..8]), &roots).unwrap();
+    assert_eq!(restored.source_count(), 8);
+    restored
+        .append_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    store::rebuild_v2(&fresh, manifest(&m), &roots).unwrap();
+    same(&out, &fresh);
+    compare_queries(&out, &fresh, &root);
+    // Restore a checkpoint of a modified index with a new canonical suffix.
+    let cp2 = d.path().join("checkpoint2.db");
+    let mut changed = m.clone();
+    changed.remove(6);
+    changed.swap(2, 4);
+    restored
+        .replace_suffix_and_publish(&out, manifest(&changed), &roots)
+        .unwrap();
+    let receipt2 = restored.checkpoint(&cp2, &producer).unwrap();
+    let pin2 = sha(&receipt2);
+    drop(restored);
+    let mut restored = restore(
+        PinnedCheckpoint {
+            database: &cp2,
+            receipt: &receipt2,
+            receipt_sha256: &pin2,
+            producer_sha256: &producer,
+        },
+        manifest(&changed),
+        &roots,
+    )
+    .unwrap();
+    restored
+        .replace_suffix_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    same(&out, &fresh);
+}
