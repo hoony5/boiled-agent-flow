@@ -12,6 +12,7 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 boiled-evidence = { path = "../evidence" }
+memchr = "=2.8.4"
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision", "float_roundtrip"] }
 

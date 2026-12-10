@@ -1,0 +1,508 @@
+{
+  "cases": [
+    {
+      "direct_v2": {
+        "p50_ms": 331.0641,
+        "p95_ms": 420.0939,
+        "samples_ms": [
+          277.5166,
+          295.5356,
+          328.3719,
+          331.0641,
+          392.7126,
+          394.7294,
+          420.0939
+        ]
+      },
+      "direct_v2_plan": [
+        "SCAN v2_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "limit": 256,
+      "query": "broad",
+      "rank_stream_v2": {
+        "p50_ms": 576.534,
+        "p95_ms": 628.7781,
+        "samples_ms": [
+          515.8101,
+          530.9841,
+          532.9229,
+          576.534,
+          599.8615000000001,
+          603.7799,
+          628.7781
+        ]
+      },
+      "rank_stream_visited": [
+        14287,
+        14287,
+        14287,
+        14287,
+        14287,
+        14287,
+        14287
+      ],
+      "returned": 256,
+      "stable_v1": {
+        "p50_ms": 595.7416,
+        "p95_ms": 688.6782999999999,
+        "samples_ms": [
+          499.29040000000003,
+          505.9505,
+          560.3393,
+          595.7416,
+          619.9312,
+          643.4371,
+          688.6782999999999
+        ]
+      },
+      "stable_v1_plan": [
+        "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "v1_implicit_tie_matches_explicit": true
+    },
+    {
+      "direct_v2": {
+        "p50_ms": 202.7577,
+        "p95_ms": 233.7436,
+        "samples_ms": [
+          141.3544,
+          190.5829,
+          193.386,
+          202.7577,
+          214.1239,
+          217.7452,
+          233.7436
+        ]
+      },
+      "direct_v2_plan": [
+        "SCAN v2_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "limit": 256,
+      "query": "owner_filtered",
+      "rank_stream_v2": {
+        "p50_ms": 517.5676,
+        "p95_ms": 585.2121,
+        "samples_ms": [
+          444.81359999999995,
+          477.3689,
+          517.0673999999999,
+          517.5676,
+          522.2470999999999,
+          573.1385,
+          585.2121
+        ]
+      },
+      "rank_stream_visited": [
+        1787,
+        1787,
+        1787,
+        1787,
+        1787,
+        1787,
+        1787
+      ],
+      "returned": 256,
+      "stable_v1": {
+        "p50_ms": 435.1808,
+        "p95_ms": 508.8337000000001,
+        "samples_ms": [
+          379.2695,
+          417.0337,
+          426.89500000000004,
+          435.1808,
+          436.0133,
+          438.3069,
+          508.8337000000001
+        ]
+      },
+      "stable_v1_plan": [
+        "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "v1_implicit_tie_matches_explicit": true
+    },
+    {
+      "direct_v2": {
+        "p50_ms": 240.3752,
+        "p95_ms": 283.89579999999995,
+        "samples_ms": [
+          197.94709999999998,
+          201.06289999999998,
+          202.454,
+          240.3752,
+          251.2144,
+          278.3448,
+          283.89579999999995
+        ]
+      },
+      "direct_v2_plan": [
+        "SCAN v2_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH f EXISTS USING COVERING INDEX sqlite_autoindex_chunk_facets_1 (chunk_id=? AND dimension=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "limit": 256,
+      "query": "dimension_filtered",
+      "rank_stream_v2": {
+        "p50_ms": 415.8646,
+        "p95_ms": 515.2251,
+        "samples_ms": [
+          395.7873,
+          398.7928,
+          408.3232,
+          415.8646,
+          418.91200000000003,
+          470.129,
+          515.2251
+        ]
+      },
+      "rank_stream_visited": [
+        4763,
+        4763,
+        4763,
+        4763,
+        4763,
+        4763,
+        4763
+      ],
+      "returned": 256,
+      "stable_v1": {
+        "p50_ms": 417.9052,
+        "p95_ms": 529.6485,
+        "samples_ms": [
+          402.7373,
+          407.0125,
+          414.20259999999996,
+          417.9052,
+          471.0854,
+          511.25489999999996,
+          529.6485
+        ]
+      },
+      "stable_v1_plan": [
+        "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH f EXISTS USING COVERING INDEX sqlite_autoindex_chunk_facets_1 (chunk_id=? AND dimension=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "v1_implicit_tie_matches_explicit": true
+    },
+    {
+      "direct_v2": {
+        "p50_ms": 138.32500000000002,
+        "p95_ms": 158.29219999999998,
+        "samples_ms": [
+          110.81729999999999,
+          119.4027,
+          130.90660000000003,
+          138.32500000000002,
+          140.02210000000002,
+          144.9447,
+          158.29219999999998
+        ]
+      },
+      "direct_v2_plan": [
+        "SCAN v2_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH f EXISTS USING COVERING INDEX sqlite_autoindex_chunk_facets_1 (chunk_id=? AND dimension=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "limit": 256,
+      "query": "both",
+      "rank_stream_v2": {
+        "p50_ms": 465.8261,
+        "p95_ms": 548.2837000000001,
+        "samples_ms": [
+          414.1927,
+          423.012,
+          450.94309999999996,
+          465.8261,
+          479.95029999999997,
+          491.3039,
+          548.2837000000001
+        ]
+      },
+      "rank_stream_visited": [
+        603,
+        603,
+        603,
+        603,
+        603,
+        603,
+        603
+      ],
+      "returned": 256,
+      "stable_v1": {
+        "p50_ms": 282.5359,
+        "p95_ms": 343.715,
+        "samples_ms": [
+          262.77470000000005,
+          269.164,
+          276.8618,
+          282.5359,
+          291.8201,
+          330.7851,
+          343.715
+        ]
+      },
+      "stable_v1_plan": [
+        "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH f EXISTS USING COVERING INDEX sqlite_autoindex_chunk_facets_1 (chunk_id=? AND dimension=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "v1_implicit_tie_matches_explicit": true
+    },
+    {
+      "direct_v2": {
+        "p50_ms": 149.8623,
+        "p95_ms": 210.7459,
+        "samples_ms": [
+          139.7235,
+          140.9561,
+          141.4892,
+          149.8623,
+          157.41459999999998,
+          196.3045,
+          210.7459
+        ]
+      },
+      "direct_v2_plan": [
+        "SCAN v2_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "limit": 1,
+      "query": "ties_limit_1",
+      "rank_stream_v2": {
+        "p50_ms": 220.5532,
+        "p95_ms": 257.1959,
+        "samples_ms": [
+          200.34279999999998,
+          207.3234,
+          216.58089999999999,
+          220.5532,
+          235.93890000000002,
+          237.3861,
+          257.1959
+        ]
+      },
+      "rank_stream_visited": [
+        14287,
+        14287,
+        14287,
+        14287,
+        14287,
+        14287,
+        14287
+      ],
+      "returned": 1,
+      "stable_v1": {
+        "p50_ms": 292.6979,
+        "p95_ms": 330.3348,
+        "samples_ms": [
+          256.8318,
+          262.91389999999996,
+          267.20329999999996,
+          292.6979,
+          301.7716,
+          318.2448,
+          330.3348
+        ]
+      },
+      "stable_v1_plan": [
+        "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "v1_implicit_tie_matches_explicit": true
+    },
+    {
+      "direct_v2": {
+        "p50_ms": 75.89569999999999,
+        "p95_ms": 103.60379999999999,
+        "samples_ms": [
+          62.8171,
+          63.0057,
+          64.4405,
+          75.89569999999999,
+          80.08840000000001,
+          92.82849999999999,
+          103.60379999999999
+        ]
+      },
+      "direct_v2_plan": [
+        "SCAN v2_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "limit": 64,
+      "query": "rare_or_missing",
+      "rank_stream_v2": {
+        "p50_ms": 122.31920000000001,
+        "p95_ms": 147.45059999999998,
+        "samples_ms": [
+          87.8742,
+          99.35170000000001,
+          104.102,
+          122.31920000000001,
+          122.40570000000001,
+          126.5155,
+          147.45059999999998
+        ]
+      },
+      "rank_stream_visited": [
+        14286,
+        14286,
+        14286,
+        14286,
+        14286,
+        14286,
+        14286
+      ],
+      "returned": 64,
+      "stable_v1": {
+        "p50_ms": 123.51299999999999,
+        "p95_ms": 172.9054,
+        "samples_ms": [
+          117.0412,
+          118.00919999999999,
+          118.9288,
+          123.51299999999999,
+          141.0636,
+          166.828,
+          172.9054
+        ]
+      },
+      "stable_v1_plan": [
+        "SCAN chunk_fts VIRTUAL TABLE INDEX 0:M6",
+        "SEARCH c USING INDEX sqlite_autoindex_source_chunks_1 (chunk_id=?)",
+        "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ],
+      "v1_implicit_tie_matches_explicit": true
+    }
+  ],
+  "chunks": 100000,
+  "compact_v2_bytes": 69156864,
+  "external_integrity_check": "passed",
+  "kind": "external_content_rowid_v2_prototype",
+  "original": {
+    "free_pages": 270,
+    "fts_segments": 6,
+    "live_bytes": 102948864,
+    "objects": [
+      [
+        "chunk_facets",
+        3657728
+      ],
+      [
+        "chunk_fts_config",
+        4096
+      ],
+      [
+        "chunk_fts_content",
+        35201024
+      ],
+      [
+        "chunk_fts_data",
+        8101888
+      ],
+      [
+        "chunk_fts_docsize",
+        1495040
+      ],
+      [
+        "chunk_fts_idx",
+        4096
+      ],
+      [
+        "chunk_relations",
+        4096
+      ],
+      [
+        "idx_chunk_source",
+        1445888
+      ],
+      [
+        "idx_facet_dimension",
+        2072576
+      ],
+      [
+        "idx_relation_target",
+        4096
+      ],
+      [
+        "idx_source_skill",
+        106496
+      ],
+      [
+        "index_metadata",
+        4096
+      ],
+      [
+        "source_chunks",
+        41906176
+      ],
+      [
+        "source_documents",
+        733184
+      ],
+      [
+        "sqlite_autoindex_chunk_facets_1",
+        3887104
+      ],
+      [
+        "sqlite_autoindex_chunk_relations_1",
+        4096
+      ],
+      [
+        "sqlite_autoindex_index_metadata_1",
+        4096
+      ],
+      [
+        "sqlite_autoindex_source_chunks_1",
+        2719744
+      ],
+      [
+        "sqlite_autoindex_source_chunks_2",
+        1445888
+      ],
+      [
+        "sqlite_autoindex_source_documents_1",
+        143360
+      ],
+      [
+        "sqlite_schema",
+        4096
+      ]
+    ],
+    "page_size": 4096,
+    "pages": 25404
+  },
+  "pairs": 7,
+  "production_schema_changed": false,
+  "projection_difference_rows": 0,
+  "rebuild_and_check_ms": 1209.1325,
+  "rowid_mapping_differences": 0,
+  "sources": 5000,
+  "warmups": 2
+}

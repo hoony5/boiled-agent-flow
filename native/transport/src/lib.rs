@@ -23,29 +23,56 @@ const LIMIT: &str = "queue_provider_responses_runtime_limit";
 const MAX_SSE_LINE_BYTES: usize = sse::MAX_FRAME_BYTES + b"data: \r\n".len();
 struct Stream<R> {
     reader: BufReader<R>,
+    pending: usize,
     line: Vec<u8>,
     deadline: Option<Instant>,
 }
 impl<R: Read> LineSource for Stream<R> {
     fn line(&mut self) -> Result<Option<&[u8]>> {
+        self.reader.consume(std::mem::take(&mut self.pending));
         self.line.clear();
-        let n = self
+        // Borrow complete lines in the buffered input. The caller's
+        // LineSource contract permits the borrow until the next read.
+        // A spanning line uses the old bounded assembly path.
+        let deadline = self.deadline;
+        let map_error = |_| if expired(deadline) { LIMIT } else { NETWORK };
+        let complete = loop {
+            match self.reader.fill_buf() {
+                Ok([]) => {
+                    require(!expired(deadline), LIMIT)?;
+                    return Ok(None);
+                }
+                Ok(buf) => break memchr::memchr(b'\n', buf).map(|i| i + 1),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(map_error(e).into()),
+            }
+        };
+        if let Some(n) = complete {
+            require(n <= MAX_SSE_LINE_BYTES, "responses_sse_frame_limit")?;
+            require(!expired(deadline), LIMIT)?;
+            self.pending = n;
+            return Ok(Some(&self.reader.buffer()[..n]));
+        }
+        let first = self.reader.buffer().len().min(MAX_SSE_LINE_BYTES + 1);
+        self.line.extend_from_slice(&self.reader.buffer()[..first]);
+        self.reader.consume(first);
+        require(first <= MAX_SSE_LINE_BYTES, "responses_sse_frame_limit")?;
+        let remaining = MAX_SSE_LINE_BYTES + 1 - first;
+        let additional = self
             .reader
             .by_ref()
-            .take((MAX_SSE_LINE_BYTES + 1) as u64)
+            .take(remaining as u64)
             .read_until(b'\n', &mut self.line)
-            .map_err(|_| {
-                if expired(self.deadline) {
-                    LIMIT
-                } else {
-                    NETWORK
-                }
-            })?;
-        require(n <= MAX_SSE_LINE_BYTES, "responses_sse_frame_limit")?;
-        require(!expired(self.deadline), LIMIT)?;
-        Ok((n != 0).then_some(self.line.as_slice()))
+            .map_err(map_error)?;
+        require(
+            first + additional <= MAX_SSE_LINE_BYTES,
+            "responses_sse_frame_limit",
+        )?;
+        require(!expired(deadline), LIMIT)?;
+        Ok(Some(self.line.as_slice()))
     }
 }
+
 fn expired(deadline: Option<Instant>) -> bool {
     deadline.is_some_and(|d| Instant::now() >= d)
 }
@@ -110,6 +137,7 @@ fn receive<R: Read>(
     let began = Instant::now();
     let mut stream = Stream {
         reader: BufReader::new(body),
+        pending: 0,
         line: Vec::new(),
         deadline,
     };
@@ -257,3 +285,7 @@ pub unsafe extern "C" fn transport_free(ptr: *mut c_char) {
         drop(unsafe { CString::from_raw(ptr) });
     }
 }
+
+#[cfg(test)]
+#[path = "stream_tests.rs"]
+mod stream_tests;

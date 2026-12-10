@@ -438,12 +438,173 @@ fn incremental_floor() -> Value {
         "scope":"SQL-only copy and rewrite with integrity checks; no guarded source verification, source parsing or real incremental API"})
 }
 
+// Experimental v2 contract: the canonical chunk rowid is the FTS rowid.
+// The existing v1 schema and query remain untouched.
+fn rowid_v2_probe() -> Value {
+    let d = tempfile::tempdir().unwrap();
+    let db = d.path().join("rowid-v2.db");
+    let mut conn = Connection::open(&db).unwrap();
+    populate(&mut conn, 5000, 20);
+    let original = layout(&conn);
+    let t = Instant::now();
+    conn.execute_batch("CREATE TABLE v2_projection(rowid INTEGER PRIMARY KEY,heading TEXT NOT NULL,facets TEXT NOT NULL);
+        INSERT INTO v2_projection SELECT c.rowid,f.heading,f.facets FROM chunk_fts f JOIN source_chunks c ON c.chunk_id=f.chunk_id;
+        CREATE VIEW v2_content AS SELECT c.rowid,c.chunk_id,s.skill_name,s.description,p.heading,p.facets,c.content
+        FROM source_chunks c JOIN source_documents s ON s.id=c.source_id JOIN v2_projection p ON p.rowid=c.rowid;
+        CREATE VIRTUAL TABLE v2_fts USING fts5(chunk_id UNINDEXED,skill_name,description,heading,facets,content,
+        content='v2_content',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');").unwrap();
+    conn.execute("INSERT INTO v2_fts(v2_fts) VALUES ('rebuild')", [])
+        .unwrap();
+    conn.execute(
+        "INSERT INTO v2_fts(v2_fts,rank) VALUES ('integrity-check',1)",
+        [],
+    )
+    .unwrap();
+    let rebuild_ms = t.elapsed().as_secs_f64() * 1000.0;
+    let diff:i64=conn.query_row("SELECT (SELECT count(*) FROM (SELECT * FROM chunk_fts EXCEPT SELECT * FROM v2_fts))+(SELECT count(*) FROM (SELECT * FROM v2_fts EXCEPT SELECT * FROM chunk_fts))",[],|r|r.get(0)).unwrap();
+    assert_eq!(diff, 0);
+    let mappings:i64=conn.query_row("SELECT count(*) FROM chunk_fts f JOIN source_chunks c ON c.chunk_id=f.chunk_id WHERE f.rowid<>c.rowid",[],|r|r.get(0)).unwrap();
+    assert_eq!(mappings, 0);
+    let mut cases = Vec::new();
+    for q in queries() {
+        let (legacy, args) = query_sql(&q, 0);
+        let stable_v1 = legacy.replace(
+            "ORDER BY rank LIMIT ?",
+            "ORDER BY rank,chunk_fts.rowid LIMIT ?",
+        );
+        let direct = stable_v1
+            .replace("c.chunk_id=chunk_fts.chunk_id", "c.rowid=chunk_fts.rowid")
+            .replace("chunk_fts", "v2_fts");
+        let expected = read(&conn, &stable_v1, &args);
+        let legacy_exact = read(&conn, &legacy, &args) == expected;
+        let mut times: [Vec<f64>; 3] = Default::default();
+        let mut visited = Vec::new();
+        for i in 0..9 {
+            for arm in if i % 2 == 0 { [0, 1, 2] } else { [2, 1, 0] } {
+                let t = Instant::now();
+                let (actual, scanned) = match arm {
+                    0 => (read(&conn, &stable_v1, &args), 0),
+                    1 => (read(&conn, &direct, &args), 0),
+                    _ => stable_rank_stream(&conn, &q),
+                };
+                let ms = t.elapsed().as_secs_f64() * 1000.0;
+                assert_eq!(actual, expected);
+                if i >= 2 {
+                    times[arm].push(ms);
+                    if arm == 2 {
+                        visited.push(scanned);
+                    }
+                }
+            }
+        }
+        let [before, direct_times, stream] = times;
+        cases.push(json!({"query":q.name,"limit":q.limit,"returned":expected.len(),"v1_implicit_tie_matches_explicit":legacy_exact,
+            "stable_v1":stats(before),"direct_v2":stats(direct_times),"rank_stream_v2":stats(stream),
+            "rank_stream_visited":visited,"stable_v1_plan":plan(&conn,&stable_v1,&args),"direct_v2_plan":plan(&conn,&direct,&args)}));
+    }
+    conn.execute("DROP TABLE chunk_fts", []).unwrap();
+    conn.execute_batch("VACUUM").unwrap();
+    let size = db.metadata().unwrap().len();
+    json!({"kind":"external_content_rowid_v2_prototype","sources":5000,"chunks":100000,
+        "original":original,"compact_v2_bytes":size,"projection_difference_rows":diff,
+        "rowid_mapping_differences":mappings,"external_integrity_check":"passed","rebuild_and_check_ms":rebuild_ms,
+        "pairs":7,"warmups":2,"cases":cases,"production_schema_changed":false})
+}
+
+#[derive(Clone, Copy, Debug)]
+struct RankKey {
+    score: f64,
+    rowid: i64,
+}
+impl PartialEq for RankKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.score == other.score && self.rowid == other.rowid
+    }
+}
+impl Eq for RankKey {}
+impl PartialOrd for RankKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for RankKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.score
+            .partial_cmp(&other.score)
+            .unwrap()
+            .then(self.rowid.cmp(&other.rowid))
+    }
+}
+
+// FTS rank may emit equal scores in an unspecified order. Consume the
+// entire boundary tie group, retaining at most K (score,rowid) keys. The
+// explicitly ordered v2 SQL is the independent oracle, not the implicit
+// v1 tie behavior. The SQLite rank sort itself is not memory-bounded by K.
+fn stable_rank_stream(conn: &Connection, q: &Query) -> (Vec<(String, u64, String)>, usize) {
+    use std::collections::BinaryHeap;
+    let (sql, mut args) = query_sql(q, 2);
+    args.pop();
+    let sql = sql
+        .replace(
+            &format!("{COLUMNS},chunk_fts.rank"),
+            "c.rowid,chunk_fts.rank",
+        )
+        .replace("c.chunk_id=chunk_fts.chunk_id", "c.rowid=chunk_fts.rowid")
+        .replace("chunk_fts", "v2_fts")
+        .replace(" LIMIT ?", "");
+    let mut statement = conn.prepare_cached(&sql).unwrap();
+    let mut rows = statement.query(params_from_iter(&args)).unwrap();
+    let mut winners: BinaryHeap<RankKey> = BinaryHeap::with_capacity(q.limit);
+    let mut count = 0;
+    let mut prior = f64::NEG_INFINITY;
+    while let Some(row) = rows.next().unwrap() {
+        let key = RankKey {
+            rowid: row.get(0).unwrap(),
+            score: row.get(1).unwrap(),
+        };
+        assert!(key.score.is_finite() && key.score >= prior);
+        prior = key.score;
+        count += 1;
+        if winners.len() < q.limit {
+            winners.push(key);
+        } else {
+            let worst = *winners.peek().unwrap();
+            if key.score > worst.score {
+                break;
+            }
+            if key < worst {
+                *winners.peek_mut().unwrap() = key;
+            }
+        }
+    }
+    drop(rows);
+    drop(statement);
+    let query=format!("SELECT {COLUMNS},? FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.rowid=?");
+    let mut stmt = conn.prepare_cached(&query).unwrap();
+    let out = winners
+        .into_sorted_vec()
+        .into_iter()
+        .map(|key| {
+            stmt.query_row(params![key.score, key.rowid], |row| {
+                for i in 0..18 {
+                    black_box(row.get_ref(i)?);
+                }
+                let score: f64 = row.get(17)?;
+                Ok((row.get(0)?, score.to_bits(), row.get(10)?))
+            })
+            .unwrap()
+        })
+        .collect();
+    (out, count)
+}
+
 fn main() {
     if let Some(mode) = std::env::args().nth(1) {
         let report = match mode.as_str() {
             "--million" => Some(million_scale()),
             "--external" => Some(external_content_probe()),
             "--incremental" => Some(incremental_floor()),
+            "--rowid-v2" => Some(rowid_v2_probe()),
             _ => None,
         };
         if let Some(report) = report {

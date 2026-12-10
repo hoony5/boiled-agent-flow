@@ -175,28 +175,58 @@ pub fn followers(deps: &Deps) -> BTreeMap<String, Vec<String>> {
     out
 }
 pub fn order(deps: &Deps, tails: Option<&BTreeMap<String, u64>>) -> Result<Vec<String>> {
-    let f = followers(deps);
-    let mut counts: BTreeMap<_, _> = deps.iter().map(|(k, v)| (k.clone(), v.len())).collect();
-    let key = |id: &str| (std::cmp::Reverse(tails.map_or(0, |t| t[id])), id.to_owned());
-    let mut ready: BTreeSet<_> = counts
+    use std::{cmp::Reverse, collections::BinaryHeap};
+    // BTreeMap key order defines the original lexical tie-break. Keep
+    // that order as an index; only materialize strings in the result.
+    let names: Vec<_> = deps.keys().collect();
+    let n = names.len();
+    let indices: BTreeMap<&str, usize> = names
         .iter()
-        .filter(|(_, n)| **n == 0)
-        .map(|(id, _)| key(id))
+        .enumerate()
+        .map(|(i, name)| (name.as_str(), i))
         .collect();
-    let mut result = Vec::with_capacity(deps.len());
-    while let Some((_, id)) = ready.pop_first() {
-        for child in &f[&id] {
-            let n = counts.get_mut(child).unwrap();
-            *n -= 1;
-            if *n == 0 {
-                ready.insert(key(child));
+    let mut counts: Vec<_> = deps.values().map(BTreeSet::len).collect();
+    let mut offsets = vec![0usize; n + 1];
+    for parents in deps.values() {
+        for parent in parents {
+            offsets[indices[parent.as_str()] + 1] += 1;
+        }
+    }
+    for i in 1..=n {
+        offsets[i] += offsets[i - 1];
+    }
+    let mut children = vec![0usize; offsets[n]];
+    let mut cursors = offsets[..n].to_vec();
+    for (child, parents) in deps.values().enumerate() {
+        for parent in parents {
+            let slot = &mut cursors[indices[parent.as_str()]];
+            children[*slot] = child;
+            *slot += 1;
+        }
+    }
+    drop(cursors);
+    drop(indices);
+    let key = |i: usize| (tails.map_or(0, |t| t[names[i]]), Reverse(i));
+    let mut ready: BinaryHeap<_> = counts
+        .iter()
+        .enumerate()
+        .filter(|(_, count)| **count == 0)
+        .map(|(i, _)| key(i))
+        .collect();
+    let mut result = Vec::with_capacity(n);
+    while let Some((_, Reverse(i))) = ready.pop() {
+        for &child in &children[offsets[i]..offsets[i + 1]] {
+            counts[child] -= 1;
+            if counts[child] == 0 {
+                ready.push(key(child));
             }
         }
-        result.push(id);
+        result.push(names[i].clone());
     }
-    require(result.len() == deps.len(), "trajectory_constraint_cycle")?;
+    require(result.len() == n, "trajectory_constraint_cycle")?;
     Ok(result)
 }
+
 pub fn contract_digest(tasks: &Tasks, deps: &Deps) -> String {
     let rows: BTreeMap<_, _> = tasks
         .iter()
@@ -218,3 +248,7 @@ pub fn worker_count(workers: u64, tasks: &Tasks) -> Result<usize> {
 pub fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|e| format!("invalid_request: {e}"))
 }
+
+#[cfg(test)]
+#[path = "common/order_tests.rs"]
+mod order_tests;

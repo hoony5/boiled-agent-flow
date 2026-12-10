@@ -14,6 +14,28 @@ fn require(ok: bool, reason: &str) -> Result<()> {
     }
 }
 
+// Exact small integer syntax is a subset of the legacy Number::from_str
+// grammar. Keep all other forms (including -0, exponent, leading zero,
+// overflow and malformed tokens) on the original parser path.
+#[cfg(feature = "arbitrary_precision_fast_path")]
+fn small_integer(raw: &str) -> Option<Number> {
+    let (negative, digits) = match raw.strip_prefix('-') {
+        Some(digits) => (true, digits),
+        None => (false, raw),
+    };
+    if digits.is_empty() || digits.len() > 20 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if digits.starts_with('0') && (negative || digits.len() != 1) {
+        return None;
+    }
+    if negative {
+        raw.parse::<i64>().ok().map(Number::from)
+    } else {
+        raw.parse::<u64>().ok().map(Number::from)
+    }
+}
+
 struct Parser<'a> {
     raw: &'a [u8],
     at: usize,
@@ -87,6 +109,10 @@ impl<'a> Parser<'a> {
             self.at += 1;
         }
         let raw = std::str::from_utf8(&self.raw[start..self.at]).map_err(|_| "invalid_json")?;
+        #[cfg(feature = "arbitrary_precision_fast_path")]
+        if let Some(n) = small_integer(raw) {
+            return Ok(Value::Number(n));
+        }
         let n = Number::from_str(raw).map_err(|_| "invalid_json")?;
         if !self.canonical_numbers {
             return Ok(Value::Number(n));

@@ -92,13 +92,33 @@ fn trim_ending(mut line: &[u8]) -> &[u8] {
     }
     line
 }
-fn sequence(value: &Value) -> Option<String> {
-    let s = value.as_number()?.to_string();
+#[derive(Hash, PartialEq, Eq)]
+enum Sequence {
+    Integer(i128),
+    Wide(String),
+}
+
+fn sequence(value: &Value) -> Option<Sequence> {
+    let n = value.as_number()?;
+    if let Some(i) = n.as_i64() {
+        return Some(Sequence::Integer(i as i128));
+    }
+    if let Some(i) = n.as_u64() {
+        return Some(Sequence::Integer(i as i128));
+    }
+    let s = n.to_string();
     if s.contains(['.', 'e', 'E']) {
         return None;
     }
-    Some(if s == "-0" { "0".to_owned() } else { s })
+    // In arbitrary-precision mode a numeric token may be wider than u64.
+    // Preserve its exact canonical identity, including negative zero.
+    Some(if s == "-0" {
+        Sequence::Integer(0)
+    } else {
+        Sequence::Wide(s)
+    })
 }
+
 fn millis(seconds: f64) -> Result<u64> {
     let ms = seconds * 1000.0;
     require(
@@ -154,7 +174,7 @@ fn error_category(code: Option<&str>, fallback: &'static str) -> &'static str {
 }
 #[derive(Default)]
 struct Summary {
-    seen: HashSet<String>,
+    seen: HashSet<Sequence>,
     by_type: BTreeMap<String, u64>,
     count: u64,
     duplicates: u64,
@@ -180,7 +200,11 @@ impl Summary {
             return Ok(());
         }
         self.count += 1;
-        *self.by_type.entry(kind.to_owned()).or_default() += 1;
+        if let Some(count) = self.by_type.get_mut(kind) {
+            *count += 1;
+        } else {
+            self.by_type.insert(kind.to_owned(), 1);
+        }
         let elapsed = millis(elapsed)?;
         self.first_event.get_or_insert(elapsed);
         if output_event(kind) {
@@ -302,4 +326,33 @@ pub unsafe extern "C" fn evidence_sse_next(read: Option<ReadFn>) -> *mut std::ff
         let mut source = CallbackSource(read.ok_or("responses_sse_reader_required")?);
         Ok(Frames::default().next(&mut source)?.unwrap_or(Value::Null))
     }))
+}
+
+#[cfg(test)]
+mod sequence_tests {
+    use super::*;
+    use proptest::prelude::*;
+    fn legacy(value: &Value) -> Option<String> {
+        let s = value.as_number()?.to_string();
+        if s.contains(['.', 'e', 'E']) {
+            None
+        } else {
+            Some(if s == "-0" { "0".into() } else { s })
+        }
+    }
+    proptest! {
+        #[test]
+        fn sequence_identity_matches_legacy(
+            raw in prop_oneof![
+                any::<i128>().prop_map(|v|v.to_string()),
+                any::<u128>().prop_map(|v|v.to_string()),
+                any::<i64>().prop_map(|v|format!("{v}.0")),
+                Just("-0".to_string()),Just("-0.0".to_string()),Just("1e0".to_string())
+            ],
+        ){
+            let v=crate::strict_json::parse(raw.as_bytes()).unwrap();
+            let new=sequence(&v).map(|s|match s {Sequence::Integer(n)=>n.to_string(),Sequence::Wide(s)=>s});
+            prop_assert_eq!(new,legacy(&v));
+        }
+    }
 }

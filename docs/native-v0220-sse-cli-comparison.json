@@ -1,0 +1,115 @@
+{
+    "kind":  "native_sse_cli_comparison",
+    "pairs":  11,
+    "warmups":  2,
+    "baseline_sha256":  "ce943a9e983fee27ebf89b634f286fe96b4ed6e93ef62faeec354779bf711a54",
+    "candidate_sha256":  "143fbd168812cf36f39e21dcdb3dedb509e98b6192bb0af4202d7a8d71ec361c",
+    "cases":  [
+                  {
+                      "before":  {
+                                     "p50_ms":  78.6068,
+                                     "p95_ms":  82.933500000000009,
+                                     "samples_ms":  [
+                                                        71.4109,
+                                                        72.966000000000008,
+                                                        75.6245,
+                                                        76.359000000000009,
+                                                        76.4792,
+                                                        78.6068,
+                                                        78.743800000000007,
+                                                        81.7292,
+                                                        82.522500000000008,
+                                                        82.8511,
+                                                        82.933500000000009
+                                                    ]
+                                 },
+                      "events":  2000,
+                      "request_bytes":  245394,
+                      "summary":  {
+                                      "delta_count":  1883,
+                                      "delta_utf8_bytes":  22596,
+                                      "duplicate_sequence_count":  117,
+                                      "elapsed_ms":  0,
+                                      "event_count":  1884,
+                                      "event_types":  {
+                                                          "response.completed":  1,
+                                                          "response.output_text.delta":  1883
+                                                      },
+                                      "first_event_ms":  0,
+                                      "first_output_ms":  0,
+                                      "summary_scope":  "operational_metadata_only_no_hidden_reasoning",
+                                      "transport":  "sse"
+                                  },
+                      "after":  {
+                                    "p50_ms":  77.0266,
+                                    "p95_ms":  84.006700000000009,
+                                    "samples_ms":  [
+                                                       71.115800000000007,
+                                                       71.98190000000001,
+                                                       73.5861,
+                                                       74.8401,
+                                                       75.789600000000007,
+                                                       77.0266,
+                                                       78.1036,
+                                                       78.106400000000008,
+                                                       80.1701,
+                                                       82.899200000000008,
+                                                       84.006700000000009
+                                                   ]
+                                }
+                  },
+                  {
+                      "before":  {
+                                     "p50_ms":  133.9253,
+                                     "p95_ms":  142.0786,
+                                     "samples_ms":  [
+                                                        125.58940000000001,
+                                                        125.872,
+                                                        130.3994,
+                                                        132.714,
+                                                        133.136,
+                                                        133.9253,
+                                                        136.5719,
+                                                        139.90030000000002,
+                                                        140.37980000000002,
+                                                        141.01170000000002,
+                                                        142.0786
+                                                    ]
+                                 },
+                      "events":  20000,
+                      "request_bytes":  2478730,
+                      "summary":  {
+                                      "delta_count":  18824,
+                                      "delta_utf8_bytes":  225888,
+                                      "duplicate_sequence_count":  1176,
+                                      "elapsed_ms":  0,
+                                      "event_count":  18825,
+                                      "event_types":  {
+                                                          "response.completed":  1,
+                                                          "response.output_text.delta":  18824
+                                                      },
+                                      "first_event_ms":  0,
+                                      "first_output_ms":  0,
+                                      "summary_scope":  "operational_metadata_only_no_hidden_reasoning",
+                                      "transport":  "sse"
+                                  },
+                      "after":  {
+                                    "p50_ms":  126.0438,
+                                    "p95_ms":  146.8467,
+                                    "samples_ms":  [
+                                                       107.9671,
+                                                       119.0366,
+                                                       120.43660000000001,
+                                                       120.58070000000001,
+                                                       122.0566,
+                                                       126.0438,
+                                                       132.7298,
+                                                       139.45350000000002,
+                                                       142.8802,
+                                                       143.0024,
+                                                       146.8467
+                                                   ]
+                                }
+                  }
+              ]
+}

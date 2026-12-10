@@ -347,3 +347,7 @@ pub fn verify(db: &Path, roots: &[PathBuf]) -> Result<Value> {
     }
     Ok(json!({"status":"all_sources_sha_verified","sources":count}))
 }
+
+#[cfg(test)]
+#[path = "store/cache_profile.rs"]
+mod cache_profile;

@@ -6,5 +6,8 @@ rust-version = "1.85"
 license = "MIT"
 description = "Bounded unambiguous JSON input for native cores"
 
+[features]
+arbitrary_precision_fast_path = ["serde_json/arbitrary_precision"]
+
 [dependencies]
 serde_json = "=1.0.154"
