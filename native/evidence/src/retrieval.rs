@@ -84,12 +84,16 @@ pub fn matched(hit: &Value, tokens: &[String]) -> Result<Vec<String>> {
         .into_iter()
         .collect())
 }
+#[cfg(test)]
 fn rank(hit: &mut Value, tokens: &[String]) -> Result<()> {
+    rank_with(hit, &Scorer::new(tokens))
+}
+fn rank_with(hit: &mut Value, scorer: &Scorer<'_>) -> Result<()> {
     let headings: Vec<String> = decode(hit["heading_path"].clone())?;
     let title = format!("{} {}", fields(hit, "skill_name")?, headings.join(" ")).to_lowercase();
     let desc = fields(hit, "description")?.to_lowercase();
     let content = fields(hit, "content")?.to_lowercase();
-    let (terms, score, _) = score_fields(&title, &desc, &content, tokens);
+    let (terms, score, _) = scorer.score(&title, &desc, &content);
     hit["retrieval_score"] = json!(score);
     hit["matched_terms"] = json!(terms);
     Ok(())
@@ -125,10 +129,288 @@ pub(crate) fn score_fields<'a>(
     (matches.into_keys().collect(), unique, repeated)
 }
 
+pub(crate) struct Scorer<'a> {
+    original: &'a [String],
+    terms: Vec<(&'a str, u64)>,
+    automaton: Option<aho_corasick::AhoCorasick>,
+}
+impl<'a> Scorer<'a> {
+    pub(crate) fn new(tokens: &'a [String]) -> Self {
+        // Fixed-width masks are only an optimization. Keep the old path for
+        // host-owned unbounded inputs and unusually large pattern sets.
+        if tokens.len() > 64 || tokens.iter().map(String::len).sum::<usize>() > 4096 {
+            return Self {
+                original: tokens,
+                terms: vec![],
+                automaton: None,
+            };
+        }
+        let mut terms = BTreeMap::new();
+        for token in tokens.iter().filter(|t| !t.is_empty()) {
+            *terms.entry(token.as_str()).or_insert(0) += 1;
+        }
+        let terms: Vec<_> = terms.into_iter().collect();
+        let automaton = (terms.len() >= 8)
+            .then(|| aho_corasick::AhoCorasick::new(terms.iter().map(|(term, _)| *term)).ok())
+            .flatten();
+        Self {
+            original: tokens,
+            terms,
+            automaton,
+        }
+    }
+
+    fn scan(&self, field: &str, mut missing: u64) -> u64 {
+        if missing == 0 {
+            return 0;
+        }
+        let requested = missing;
+        if let Some(automaton) = self
+            .automaton
+            .as_ref()
+            .filter(|_| missing.count_ones() >= 4 && field.len() >= 128)
+        {
+            let bytes = field.as_bytes();
+            let boundary_byte =
+                |b: Option<&u8>| b.is_none_or(|b| !b.is_ascii_lowercase() && !b.is_ascii_digit());
+            // Repetitive text can produce many overlapping occurrences.
+            // Bound that work, then use exact single-pattern lookup for the
+            // unresolved terms. UTF-8 pattern edges are character edges.
+            for (n, found) in automaton.find_overlapping_iter(field).enumerate() {
+                if n >= 256 {
+                    return (requested & !missing) | self.scan_exact(field, missing);
+                }
+                let bit = 1u64 << found.pattern().as_usize();
+                if missing & bit != 0
+                    && boundary_byte(found.start().checked_sub(1).and_then(|i| bytes.get(i)))
+                    && boundary_byte(bytes.get(found.end()))
+                {
+                    missing &= !bit;
+                    if missing == 0 {
+                        return requested;
+                    }
+                }
+            }
+            return requested & !missing;
+        }
+        self.scan_exact(field, requested)
+    }
+
+    fn scan_exact(&self, field: &str, mut missing: u64) -> u64 {
+        let mut matched = 0;
+        while missing != 0 {
+            let i = missing.trailing_zeros() as usize;
+            let bit = 1u64 << i;
+            missing &= !bit;
+            if word_present(self.terms[i].0, field) {
+                matched |= bit;
+            }
+        }
+        matched
+    }
+
+    pub(crate) fn score(&self, title: &str, desc: &str, content: &str) -> (Vec<&'a str>, u64, u64) {
+        if self.terms.is_empty() {
+            return score_fields(title, desc, content, self.original);
+        }
+        let all = u64::MAX >> (64 - self.terms.len());
+        let title_bits = self.scan(title, all);
+        let desc_bits = self.scan(desc, all & !title_bits);
+        let body_bits = self.scan(content, all & !(title_bits | desc_bits));
+        let weighted_bits = title_bits | desc_bits | body_bits;
+        let remaining_aliases = self
+            .terms
+            .iter()
+            .enumerate()
+            .fold(0u64, |bits, (i, (term, _))| {
+                let bit = 1u64 << i;
+                if weighted_bits & bit == 0 && term.contains(' ') {
+                    bits | bit
+                } else {
+                    bits
+                }
+            });
+        // An alias may cross one of the ASCII-space field separators.
+        // Such matches retain their historical zero weight.
+        let cross = if remaining_aliases != 0 {
+            self.scan(&format!("{content} {desc} {title}"), remaining_aliases)
+        } else {
+            0
+        };
+        let mut matched = Vec::with_capacity((weighted_bits | cross).count_ones() as usize);
+        let mut unique = 0;
+        let mut repeated = 0;
+        for (i, (term, count)) in self.terms.iter().enumerate() {
+            let bit = 1u64 << i;
+            if (weighted_bits | cross) & bit == 0 {
+                continue;
+            }
+            let weight = if title_bits & bit != 0 {
+                6
+            } else if desc_bits & bit != 0 {
+                3
+            } else if body_bits & bit != 0 {
+                1
+            } else {
+                0
+            };
+            matched.push(*term);
+            unique += weight;
+            repeated += weight * count;
+        }
+        (matched, unique, repeated)
+    }
+}
+
 #[cfg(test)]
 mod rank_tests {
     use super::*;
     use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn planned_scoring_preserves_exact_boundaries_and_duplicate_weights(
+            tokens in prop::collection::vec(
+                prop::sample::select(vec!["", "a", "aa", "ab", "a a", "a\tb", "한글", "검증", "σ", "ς", "i\u{307}", "Rust", "rust", "-", "a-b", " ", "\0", "42", "1", "🧪", "recovery", "snapshot"]),
+                0..65),
+            fields in prop::collection::vec(
+                prop::sample::select(vec!["a", "aa", "ab", "A", "한글", "검증", "Σ", "σ", "ς", "i\u{307}", "Rust", "rust", "-", "a-b", " ", "\0", "42", "1", "🧪", "recovery", "snapshot", "\t"]),
+                0..400),
+        ) {
+            let field = |offset| fields.iter().skip(offset).step_by(3).copied().collect::<String>();
+            let tokens:Vec<_> = tokens.into_iter().map(str::to_owned).collect();
+            let (title,desc,content)=(field(0),field(1),field(2));
+            prop_assert_eq!(Scorer::new(&tokens).score(&title,&desc,&content),score_fields(&title,&desc,&content,&tokens));
+        }
+    }
+
+    #[test]
+    fn overlapping_and_bounded_match_fallback_preserve_results() {
+        let tokens: Vec<_> = [
+            "a", "aa", "aaa", "aaaa", "a a", "z", "az", "b", "bb", "a b", "a b", "한글", "🧪",
+            "missing",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let scorer = Scorer::new(&tokens);
+        assert!(scorer.automaton.is_some());
+        for text in [
+            "aaaa".repeat(2000) + " a b 한글 🧪 z",
+            "a aa aaa aaaa ".repeat(2000) + " az b bb",
+            "한글🧪aaaa".repeat(2000) + " a a",
+        ] {
+            assert_eq!(
+                scorer.score("aa", "a", &text),
+                score_fields("aa", "a", &text, &tokens)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "manual paired lexical score benchmark"]
+    fn planned_score_comparison() {
+        use std::{hint::black_box, time::Instant};
+        fn stats(mut xs: Vec<f64>) -> Value {
+            xs.sort_by(f64::total_cmp);
+            json!({"p50_ms":xs[xs.len()/2],"p95_ms":xs[(xs.len()*95).div_ceil(100)-1],"samples_ms":xs})
+        }
+        let tokens: Vec<_> = [
+            "rust",
+            "transaction",
+            "rollback",
+            "snapshot",
+            "verify",
+            "evidence",
+            "recovery",
+            "validation",
+            "artifact",
+            "integrity",
+            "constraint",
+            "precondition",
+            "nonexistent",
+            "verify transaction",
+            "verify",
+            "mutex",
+            "thread",
+            "memory",
+            "allocation",
+            "reference",
+            "network",
+            "state",
+            "session",
+            "atomic",
+            "concurrency",
+            "error",
+            "result",
+            "database",
+            "query",
+            "timeout",
+            "guard",
+            "worker",
+            "agent",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let mut cases = Vec::new();
+        for n in [3, 15, 33] {
+            for (name, content) in [
+                (
+                    "short",
+                    "verify transaction rollback and preserve recovery evidence.".to_owned(),
+                ),
+                (
+                    "repetitive",
+                    "review the operational record and validate each artifact. ".repeat(32),
+                ),
+                (
+                    "sparse",
+                    ("the quick brown fox jumps over a lazy dog. ".repeat(256))
+                        + " snapshot verify",
+                ),
+                ("dense", tokens.join(" ").repeat(96)),
+            ] {
+                let ts = &tokens[..n];
+                let scorer = Scorer::new(ts);
+                let (title, desc) = (
+                    "storage rust recovery snapshot",
+                    "rust transaction recovery",
+                );
+                let expected = score_fields(title, desc, &content, ts);
+                assert_eq!(scorer.score(title, desc, &content), expected);
+                let mut samples = [vec![], vec![]];
+                for i in 0..23 {
+                    for arm in if i % 2 == 0 { [0, 1] } else { [1, 0] } {
+                        let t = Instant::now();
+                        for _ in 0..512 {
+                            let result = if arm == 0 {
+                                score_fields(
+                                    black_box(title),
+                                    black_box(desc),
+                                    black_box(&content),
+                                    black_box(ts),
+                                )
+                            } else {
+                                scorer.score(black_box(title), black_box(desc), black_box(&content))
+                            };
+                            black_box(result);
+                        }
+                        let ms = t.elapsed().as_secs_f64() * 1000.0;
+                        if i >= 2 {
+                            samples[arm].push(ms);
+                        }
+                    }
+                }
+                let [before, after] = samples;
+                cases.push(json!({"tokens":n,"case":name,"content_bytes":content.len(),"hits":512,"before":stats(before),"after":stats(after)}));
+            }
+        }
+        println!(
+            "PLANNED_SCORE={}",
+            json!({"pairs":21,"warmups":2,"setup_excluded":true,"cases":cases})
+        );
+    }
 
     #[test]
     fn cross_field_alias_keeps_legacy_zero_weight_match() {
@@ -213,7 +495,11 @@ fn unpack(row: &Row<'_>) -> Result<Value> {
     let text = |i| -> Result<String> { sql(row.get(i)) };
     let number = |i| -> Result<i64> { sql(row.get(i)) };
     let parse = |i| -> Result<Value> {
-        serde_json::from_str(&text(i)?).map_err(|_| "invalid_index_json".into())
+        let raw = sql(row.get_ref(i))?;
+        match raw.as_str() {
+            Ok(raw) => serde_json::from_str(raw).map_err(|_| "invalid_index_json".into()),
+            Err(_) => serde_json::from_str(&text(i)?).map_err(|_| "invalid_index_json".into()),
+        }
     };
     let rank: f64 = sql(row.get(17))?;
     require(rank.is_finite(), "invalid_index_rank")?;
@@ -687,8 +973,9 @@ pub fn search(args: Search) -> Result<Value> {
     // transaction for every guard query. Keep caller-owned assemble() unchanged.
     let tx = sql(conn.transaction_with_behavior(rusqlite::TransactionBehavior::Deferred))?;
     let mut rows = candidates(&tx, &tokens, &args.owners, &args.dimensions, 256)?;
+    let scorer = Scorer::new(&tokens);
     for hit in &mut rows {
-        rank(hit, &tokens)?;
+        rank_with(hit, &scorer)?;
     }
     rows.sort_by(|a, b| {
         b["retrieval_score"]

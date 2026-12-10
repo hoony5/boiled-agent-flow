@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reuse exact lexical query plans with bounded multi-pattern matching and eliminate redundant canonical JSON key sorting and integer formatting allocations. See [query and canonical writer measurements](docs/native-v0220-query-canonical-verification.md).
+
 - Use typed Markdown ingestion and persistent per-transaction prepared statements; reuse integer topology for Ballistic capacity and strictly validate projected SSE summaries. See [typed-ingest and full CLI measurements](docs/native-v0220-typed-ingest-verification.md).
 
 - Add bounded process-local verified v2 rebuild cache for Rust hosts, bulk external-content FTS construction, shorter Markdown parse path, borrowed Ballistic finish IDs and grouped exact SSE sequence tracking. See [rebuild, allocation and compatibility measurements](docs/native-v0220-rebuild-cache-verification.md).

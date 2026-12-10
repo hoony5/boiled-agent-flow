@@ -1,10 +1,8 @@
 //! Host-parameterized lexical ranking. No job catalog or execution authority.
 use crate::{common::*, retrieval};
-use regex::Regex;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeSet, sync::LazyLock};
-static NAME_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new("[a-z0-9]+").unwrap());
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,12 +29,6 @@ fn expanded(selected: &BTreeSet<String>, families: &[BTreeSet<String>]) -> BTree
     }
     result
 }
-fn words(name: &str) -> BTreeSet<String> {
-    NAME_WORD
-        .find_iter(&name.to_lowercase())
-        .map(|m| m.as_str().to_owned())
-        .collect()
-}
 fn tokens_in(tokens: &[String], vocabulary: &BTreeSet<String>) -> BTreeSet<String> {
     tokens
         .iter()
@@ -52,6 +44,8 @@ pub fn rank(i: Ranking) -> Result<Value> {
     let selected = expanded(&tokens_in(&i.tokens, &i.technologies), &i.families);
     let requested = tokens_in(&i.tokens, &i.penalty_technologies);
     let allowed_penalty = expanded(&requested, &i.families);
+    let scorer = retrieval::Scorer::new(&i.tokens);
+    let mut name_flags = BTreeMap::new();
     let mut out = Vec::new();
     for (index, hit) in i.hits.iter().enumerate() {
         let name = fields(hit, "skill_name")?;
@@ -64,15 +58,27 @@ pub fn rank(i: Ranking) -> Result<Value> {
         let text = fields(hit, "content")?.to_lowercase();
         let desc = fields(hit, "description")?.to_lowercase();
         let title = format!("{} {}", name, headings.join(" ")).to_lowercase();
-        let (matched, _, base) = retrieval::score_fields(&title, &desc, &text, &i.tokens);
+        let (matched, _, base) = scorer.score(&title, &desc, &text);
         if matched.is_empty() {
             continue;
         }
-        let name_tokens = words(name);
-        let incompatible = !selected.is_empty()
-            && name_tokens
-                .intersection(&i.technologies)
-                .any(|v| !selected.contains(v));
+        let (incompatible, penalized) = *name_flags.entry(name).or_insert_with(|| {
+            let lower = name.to_lowercase();
+            let mut incompatible = false;
+            let mut penalized = false;
+            for word in lower
+                .split(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit())
+                .filter(|s| !s.is_empty())
+            {
+                incompatible |= !selected.is_empty()
+                    && i.technologies.contains(word)
+                    && !selected.contains(word);
+                penalized |= !requested.is_empty()
+                    && i.penalty_technologies.contains(word)
+                    && !allowed_penalty.contains(word);
+            }
+            (incompatible, penalized)
+        });
         if !same
             && (incompatible
                 || matched.len() < 2
@@ -99,15 +105,7 @@ pub fn rank(i: Ranking) -> Result<Value> {
             } else {
                 0
             };
-        let penalty = if !requested.is_empty()
-            && name_tokens
-                .intersection(&i.penalty_technologies)
-                .any(|v| !allowed_penalty.contains(v))
-        {
-            8
-        } else {
-            0
-        };
+        let penalty = if penalized { 8 } else { 0 };
         out.push((
             base + bonus - penalty,
             fields(hit, "chunk_id")?,
@@ -116,9 +114,12 @@ pub fn rank(i: Ranking) -> Result<Value> {
         ));
     }
     out.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    Ok(json!(out
-        .into_iter()
-        .map(|(score, _, index, matched)| json!({
-        "index":index,"retrieval_score":score,"matched_terms":matched}))
-        .collect::<Vec<_>>()))
+    Ok(Value::Array(
+        out.into_iter()
+            .map(|(score, _, index, matched)| {
+                json!({
+        "index":index,"retrieval_score":score,"matched_terms":matched})
+            })
+            .collect::<Vec<_>>(),
+    ))
 }

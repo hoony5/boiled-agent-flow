@@ -86,7 +86,71 @@ fn finish(m: Mark) -> serde_json::Value {
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let case = &args[0];
-    let (result, memory) = if case == "parse" {
+    let (result, memory) = if case == "rank" {
+        use boiled_evidence_core::skill_rank::{rank, Ranking};
+        let n: usize = args[1].parse().unwrap();
+        assert!((1..=512).contains(&n));
+        let tokens: Vec<_> = [
+            "rust",
+            "transaction",
+            "rollback",
+            "snapshot",
+            "verify",
+            "evidence",
+            "recovery",
+            "validation",
+            "artifact",
+            "integrity",
+            "constraint",
+            "precondition",
+            "nonexistent",
+            "verify transaction",
+            "verify",
+            "mutex",
+            "thread",
+            "memory",
+            "allocation",
+            "reference",
+            "network",
+            "state",
+            "session",
+            "atomic",
+            "concurrency",
+            "error",
+            "result",
+            "database",
+            "query",
+            "timeout",
+            "guard",
+            "worker",
+            "agent",
+        ]
+        .into_iter()
+        .collect();
+        let hits:Vec<_>=(0..n).map(|i|json!({"chunk_id":format!("chunk-{i:04}"),
+            "skill_name":if i%2==0{"storage-rust"}else{"storage-Kotlin"},"heading_path":["Recovery","Snapshot"],
+            "description":"Rust transaction recovery","content":"review the operational record and validate each artifact. ".repeat(32),
+            "facets":{"verification":true}})).collect();
+        let raw = json!({"hits":hits,"tokens":tokens,"owners":["storage-rust"],"weak_terms":["verify"],
+            "technologies":["rust","kotlin"],"penalty_technologies":["rust","kotlin"],"families":[["rust","kotlin"]],
+            "dimensions":["verification"],"phase_dimension":"verification","cross_domain":true,"has_job":true});
+        let make = || serde_json::from_value::<Ranking>(raw.clone()).unwrap();
+        drop(rank(make()).unwrap());
+        let input = make();
+        let m = begin();
+        let result = rank(input).unwrap();
+        let memory = finish(m);
+        (result, memory)
+    } else if case == "canonical" {
+        let n: usize = args[1].parse().unwrap();
+        assert!((1..=50000).contains(&n));
+        let input=json!((0..n as u64).map(|i|json!({"id":i,"name":"검증","verified":true,"duration_ms":i*3,"metrics":{"count":i,"score":42}})).collect::<Vec<_>>());
+        drop(boiled_evidence_core::strict_json::canonical(&input).unwrap());
+        let m = begin();
+        let bytes = boiled_evidence_core::strict_json::canonical(&input).unwrap();
+        let memory = finish(m);
+        (json!({"canonical_sha256":sha(&bytes)}), memory)
+    } else if case == "parse" {
         let path = Path::new(&args[1]);
         // Warm regexes on exactly the same file and then drop the result.
         let warm = markdown::parse(path, None, &[]).unwrap();

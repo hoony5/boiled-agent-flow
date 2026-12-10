@@ -338,8 +338,108 @@ fn rag_scale(before: &Path, after: &Path) -> Value {
         "model_calls":0,"peak_memory_measured":false,"indexes":indexes,"cases":results})
 }
 
+fn query_hotpaths(before: &Path, after: &Path) -> Value {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let tokens: Vec<_> = [
+        "rust",
+        "transaction",
+        "rollback",
+        "snapshot",
+        "verify",
+        "evidence",
+        "recovery",
+        "validation",
+        "artifact",
+        "integrity",
+        "constraint",
+        "precondition",
+        "nonexistent",
+        "verify transaction",
+        "verify",
+        "mutex",
+        "thread",
+        "memory",
+        "allocation",
+        "reference",
+        "network",
+        "state",
+        "session",
+        "atomic",
+        "concurrency",
+        "error",
+        "result",
+        "database",
+        "query",
+        "timeout",
+        "guard",
+        "worker",
+        "agent",
+    ]
+    .into_iter()
+    .collect();
+    let mut results = serde_json::Map::new();
+    for (name, n, token_count, text) in [
+        (
+            "short_3",
+            512,
+            3,
+            "verify transaction rollback and preserve recovery evidence.".to_owned(),
+        ),
+        (
+            "repetitive_15",
+            512,
+            15,
+            "review the operational record and validate each artifact. ".repeat(32),
+        ),
+        (
+            "sparse_33",
+            256,
+            33,
+            ("the quick brown fox jumps over a lazy dog. ".repeat(256)) + " snapshot verify",
+        ),
+        ("dense_33", 256, 33, tokens.join(" ").repeat(8)),
+    ] {
+        let hits:Vec<_>=(0..n).map(|i|json!({
+            "chunk_id":format!("chunk-{i:04}"),"skill_name":match i%4 {0=>"storage-rust",1=>"storage-Kotlin",2=>"other-UNITY",_=>"storage-검증"},
+            "heading_path":["Recovery","Snapshot"],"description":"Rust transaction recovery","content":text,
+            "facets":{"verification":true}
+        })).collect();
+        let request = json!({"op":"skill_rank","hits":hits,"tokens":tokens[..token_count],
+            "owners":["storage-rust","storage-Kotlin"],"weak_terms":["verify"],"technologies":["rust","kotlin","unity"],
+            "penalty_technologies":["rust","kotlin","unity"],"families":[["rust","kotlin"]],"dimensions":["verification"],
+            "phase_dimension":"verification","cross_domain":true,"has_job":true});
+        let mut v = compare(before, after, &request, 21);
+        v["hits"] = json!(n);
+        v["tokens"] = json!(token_count);
+        v["content_bytes"] = json!(text.len());
+        results.insert(format!("rank_{name}"), v);
+    }
+    for (name,fixture) in [
+        ("integers",json!((0..100000u64).collect::<Vec<_>>())),
+        ("objects",json!((0..20000u64).map(|i|json!({"id":i,"name":"검증","verified":true,"duration_ms":i*3,"metrics":{"count":i,"score":42}})).collect::<Vec<_>>())),
+        ("mixed",json!((0..10000u64).map(|i|json!({"id":i,"value":i as f64/7.0,"negative":-(i as i64),"name":"café 😀"})).collect::<Vec<_>>())),
+    ] {
+        let raw=fixture.to_string();
+        let request=json!({"op":"json_canonical","raw_base64":STANDARD.encode(raw.as_bytes())});
+        let mut v=compare(before,after,&request,21);
+        v["input_bytes"]=json!(raw.len());
+        results.insert(format!("canonical_{name}"),v);
+    }
+    json!({"kind":"native_query_hotpaths_comparison","pairs":21,"warmups_per_arm":2,
+        "baseline_sha256":sha(&std::fs::read(before).unwrap()),
+        "candidate_sha256":sha(&std::fs::read(after).unwrap()),"cases":results})
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--query-hotpaths" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&query_hotpaths(Path::new(&args[1]), Path::new(&args[2])))
+                .unwrap()
+        );
+        return;
+    }
     if args.len() == 3 && args[0] == "--rag-scale" {
         println!(
             "{}",

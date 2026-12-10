@@ -42,6 +42,7 @@ dependencies = [
 name = "boiled-evidence"
 version = "0.18.0"
 dependencies = [
+ "aho-corasick",
  "base64",
  "boiled-json-input",
  "proptest",
