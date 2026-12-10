@@ -269,8 +269,85 @@ fn rag_guards(before: &Path, after: &Path) -> Value {
         "model_calls":0,"peak_memory_measured":false,"cases":results})
 }
 
+fn rag_scale(before: &Path, after: &Path) -> Value {
+    let mut results = serde_json::Map::new();
+    let mut indexes = Vec::new();
+    for (sources, guards) in [(80, 0), (80, 1), (80, 3), (800, 3), (2400, 3)] {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("corpus");
+        std::fs::create_dir(&root).unwrap();
+        let entries:Vec<_>=(0..sources).map(|i| {
+            let path=root.join(format!("source-{i:04}.md"));
+            let mut text=format!("# Source {i}\n");
+            if guards>0 {
+                text.push_str("## Preconditions\nRequired: verify transaction rollback snapshot and artifact evidence.\n");
+            }
+            for j in 0..8 {
+                if guards>1 && j==4 {
+                    text.push_str("## Constraints\nDo not perform transaction rollback without the snapshot and artifact evidence.\n");
+                }
+                text.push_str(&format!("## Procedure {j}\nRun transaction rollback and verify the snapshot and artifact evidence.\n"));
+            }
+            if guards>2 {
+                text.push_str("## Safety constraint\nNever omit transaction rollback snapshot or artifact evidence.\n");
+            }
+            std::fs::write(&path,text).unwrap();
+            json!({"name":format!("owner-{i:04}"),"path":path})
+        }).collect();
+        let db = d.path().join("index.sqlite3");
+        let (build, build_ms) = call(
+            before,
+            json!({"op":"rag_build","db":db,"roots":[root],"entries":entries})
+                .to_string()
+                .as_bytes(),
+        );
+        indexes.push(json!({"sources":sources,"guard_sections_per_source":guards,
+            "indexed_sources":build["result"]["sources"],"indexed_chunks":build["result"]["chunks"],
+            "index_bytes":db.metadata().unwrap().len(),"baseline_index_build_ms":build_ms}));
+        let mut queries = Vec::new();
+        if sources == 80 {
+            queries.push(("small_budget", 512, vec![]));
+            queries.push(("broad", 16_000, vec![]));
+        } else {
+            queries.push(("broad", 16_000, vec![]));
+            queries.push((
+                "owner_filtered",
+                16_000,
+                (0..16)
+                    .map(|i| format!("owner-{:04}", i * (sources / 16)))
+                    .collect::<Vec<_>>(),
+            ));
+        }
+        for (name, budget, owners) in queries {
+            let request = json!({"op":"rag_search","db":db,"roots":[root],
+                "question":"Verify transaction rollback snapshot recovery artifact evidence",
+                "aliases":["verify transaction"],"budget_bytes":budget,"owners":owners});
+            let response = call(before, request.to_string().as_bytes()).0;
+            let mut measured = compare(before, after, &request, 21);
+            measured["candidate_count"] = response["result"]["candidate_count"].clone();
+            measured["selected_chunk_count"] = response["result"]["selected_chunk_count"].clone();
+            results.insert(
+                format!("sources_{sources}_guards_{guards}_{name}"),
+                measured,
+            );
+        }
+    }
+    json!({"kind":"native_rag_scale_comparison","warmups_per_arm":2,"samples_per_arm":21,
+        "baseline_sha256":sha(&std::fs::read(before).unwrap()),
+        "candidate_sha256":sha(&std::fs::read(after).unwrap()),
+        "model_calls":0,"peak_memory_measured":false,"indexes":indexes,"cases":results})
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--rag-scale" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rag_scale(Path::new(&args[1]), Path::new(&args[2])))
+                .unwrap()
+        );
+        return;
+    }
     if args.len() == 3 && args[0] == "--rag-guards" {
         println!(
             "{}",

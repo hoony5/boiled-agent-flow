@@ -393,12 +393,14 @@ fn cached_guard_selection_matches_sql_including_extreme_lines() {
     });
     let order: Vec<_> = (0..rows.len()).collect();
     let mut index = GuardIndex::load(&conn, &rows, &order).unwrap();
-    assert_eq!(index.counts.get(&1), None);
-    assert_eq!(index.counts.get(&2), Some(&1));
-    assert_eq!(index.counts.get(&3), Some(&2));
+    assert_eq!(index.rows.get(&1).map(Vec::len), None);
+    assert_eq!(index.rows.get(&2).map(Vec::len), Some(1));
+    assert_eq!(index.rows.get(&3).map(Vec::len), Some(2));
     for hit in &rows {
         let expected = nearest_guard(&conn, hit);
-        let actual = index.nearest(&conn, hit).map(|v| v.map(|r| r.into_owned()));
+        let actual = index
+            .nearest(&conn, hit)
+            .map(|v| v.map(|r| r.as_ref().clone()));
         assert_eq!(actual, expected);
     }
     // The second candidate's subtraction reaches MIN; it must still
@@ -667,10 +669,10 @@ fn rag_guard_index_comparison() {
         let index = GuardIndex::load(&tx, &rows, &order).unwrap();
         let absent = guard_sources
             .iter()
-            .filter(|s| !index.counts.contains_key(s))
+            .filter(|s| !index.rows.contains_key(s))
             .count();
-        let single = index.counts.values().filter(|&&n| n == 1).count();
-        let multi = index.counts.values().filter(|&&n| n > 1).count();
+        let single = index.rows.values().filter(|r| r.len() == 1).count();
+        let multi = index.rows.values().filter(|r| r.len() > 1).count();
         for budget in [512, 16_000, 36_000] {
             let expected = serde_json::to_value(
                 assemble_inner(

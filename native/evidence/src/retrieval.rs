@@ -334,11 +334,97 @@ fn guard_needed(hit: &Value) -> bool {
         && facets["constraint"].is_null()
         && facets["precondition"].is_null()
 }
-// Only search() owns a stable read snapshot. Do not cache guard decisions
-// for the caller-owned assemble() API, which may run in autocommit mode.
+// Snapshot-local metadata only. The bound applies to retained guard rows,
+// not to corpus size; on overflow or malformed metadata use the original SQL.
+const GUARD_METADATA_LIMIT: usize = 4096;
+
+struct GuardMeta {
+    id: String,
+    line: i64,
+}
+
+enum GuardRoute {
+    Missing,
+    Unique(usize),
+    Sql,
+}
+
+fn guard_route(rows: &[GuardMeta], id: &str, line: Option<i64>) -> GuardRoute {
+    let eligible = |&i: &usize| rows[i].id != id;
+    let Some(first) = (0..rows.len()).find(eligible) else {
+        return GuardRoute::Missing;
+    };
+    let Some(line) = line else {
+        return GuardRoute::Sql;
+    };
+    let last = (0..rows.len()).rev().find(eligible).unwrap();
+    let distance = |i: usize| rows[i].line.checked_sub(line).and_then(i64::checked_abs);
+    // SQLite may promote an overflowing subtraction to REAL, and abs(MIN)
+    // errors. Checking both eligible extremes proves every intervening
+    // subtraction and absolute distance is an exact, representable integer.
+    if distance(first).is_none() || distance(last).is_none() {
+        return GuardRoute::Sql;
+    }
+    let split = rows.partition_point(|r| r.line < line);
+    // At most two eligible neighbors on either side are needed: the first
+    // gives the minimum on that side, the second detects a tied minimum.
+    let near = (0..split)
+        .rev()
+        .filter(eligible)
+        .take(2)
+        .chain((split..rows.len()).filter(eligible).take(2));
+    let mut best = None;
+    let mut tied = false;
+    for i in near {
+        let d = distance(i).unwrap();
+        match best {
+            None => best = Some((d, i)),
+            Some((old, _)) if d < old => {
+                best = Some((d, i));
+                tied = false;
+            }
+            Some((old, _)) if d == old => tied = true,
+            _ => {}
+        }
+    }
+    if tied {
+        // Do not invent a tie-breaker: the existing SQL plan decides.
+        GuardRoute::Sql
+    } else {
+        GuardRoute::Unique(best.unwrap().1)
+    }
+}
+
+enum GuardState {
+    Ready(Value),
+    Consumed,
+}
+
+enum GuardChoice<'a> {
+    Owned(Value),
+    Cached(&'a mut GuardState),
+}
+impl GuardChoice<'_> {
+    fn as_ref(&self) -> &Value {
+        match self {
+            Self::Owned(value) | Self::Cached(GuardState::Ready(value)) => value,
+            Self::Cached(GuardState::Consumed) => unreachable!("consumed guard"),
+        }
+    }
+    fn into_owned(self) -> Value {
+        match self {
+            Self::Owned(value) => value,
+            Self::Cached(slot) => match std::mem::replace(slot, GuardState::Consumed) {
+                GuardState::Ready(value) => value,
+                GuardState::Consumed => unreachable!("consumed guard"),
+            },
+        }
+    }
+}
+
 struct GuardIndex {
-    counts: BTreeMap<i64, i64>,
-    single: BTreeMap<i64, Value>,
+    rows: BTreeMap<i64, Vec<GuardMeta>>,
+    decoded: BTreeMap<(i64, usize), GuardState>,
 }
 impl GuardIndex {
     fn load(conn: &Connection, rows: &[Value], order: &[usize]) -> Result<Self> {
@@ -348,18 +434,30 @@ impl GuardIndex {
             .filter(|hit| guard_needed(hit))
             .filter_map(|hit| hit["source_id"].as_i64())
             .collect();
-        let mut counts = BTreeMap::new();
+        let mut guards = BTreeMap::<i64, Vec<GuardMeta>>::new();
         if !sources.is_empty() {
-            let q = format!("SELECT c.source_id,count(*) FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.source_id IN ({}) AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ('constraint','precondition')) GROUP BY c.source_id", placeholders(sources.len()));
+            // Normal chunk IDs are short; do not retain oversized index
+            // fields solely for this optional optimization.
+            let q = format!("SELECT c.source_id,CASE WHEN length(CAST(c.chunk_id AS BLOB)) <= 128 THEN c.chunk_id END,c.start_line FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.source_id IN ({}) AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ('constraint','precondition')) LIMIT {}", placeholders(sources.len()), GUARD_METADATA_LIMIT + 1);
             let mut stmt = sql(conn.prepare_cached(&q))?;
             let mut found = sql(stmt.query(params_from_iter(sources)))?;
+            let mut count = 0;
             while let Some(row) = sql(found.next())? {
-                counts.insert(sql(row.get(0))?, sql(row.get(1))?);
+                count += 1;
+                require(count <= GUARD_METADATA_LIMIT, "rag_guard_metadata_limit")?;
+                let source: i64 = sql(row.get(0))?;
+                guards.entry(source).or_default().push(GuardMeta {
+                    id: sql(row.get(1))?,
+                    line: sql(row.get(2))?,
+                });
+            }
+            for source in guards.values_mut() {
+                source.sort_unstable_by_key(|row| row.line);
             }
         }
         Ok(Self {
-            counts,
-            single: BTreeMap::new(),
+            rows: guards,
+            decoded: BTreeMap::new(),
         })
     }
 
@@ -367,41 +465,38 @@ impl GuardIndex {
         &'a mut self,
         conn: &Connection,
         hit: &Value,
-    ) -> Result<Option<std::borrow::Cow<'a, Value>>> {
-        use std::{borrow::Cow, collections::btree_map::Entry};
+    ) -> Result<Option<GuardChoice<'a>>> {
+        use std::collections::btree_map::Entry;
         let Some(source) = hit["source_id"].as_i64() else {
-            return nearest_guard(conn, hit).map(|v| v.map(Cow::Owned));
+            return nearest_guard(conn, hit).map(|v| v.map(GuardChoice::Owned));
         };
-        match self.counts.get(&source).copied().unwrap_or(0) {
-            0 => Ok(None),
-            1 => match self.single.entry(source) {
-                Entry::Vacant(entry) => {
-                    // SQL still decides and decodes the first selected row.
-                    // None may mean the sole guard is the hit itself.
-                    Ok(nearest_guard(conn, hit)?.map(|v| Cow::Borrowed(&*entry.insert(v))))
+        let id = fields(hit, "chunk_id")?;
+        let Some(rows) = self.rows.get(&source) else {
+            return Ok(None);
+        };
+        let index = match guard_route(rows, id, hit["start_line"].as_i64()) {
+            GuardRoute::Missing => return Ok(None),
+            GuardRoute::Unique(index) => index,
+            GuardRoute::Sql => return nearest_guard(conn, hit).map(|v| v.map(GuardChoice::Owned)),
+        };
+        match self.decoded.entry((source, index)) {
+            Entry::Vacant(entry) => {
+                // The original query still selects and decodes a guard
+                // on its first use. Only a matching unique ID is cached.
+                let Some(value) = nearest_guard(conn, hit)? else {
+                    return Ok(None);
+                };
+                if fields(&value, "chunk_id")? != rows[index].id {
+                    return Ok(Some(GuardChoice::Owned(value)));
                 }
-                Entry::Occupied(entry) => {
-                    let parent = entry.into_mut();
-                    if fields(parent, "chunk_id")? == fields(hit, "chunk_id")? {
-                        return Ok(None);
-                    }
-                    // SQL abs(i64::MIN) raises an error. Preserve the
-                    // legacy query on extreme or unexpected line values.
-                    let ordinary = parent["start_line"]
-                        .as_i64()
-                        .zip(hit["start_line"].as_i64())
-                        .and_then(|(p, h)| p.checked_sub(h))
-                        .is_some_and(|d| d != i64::MIN);
-                    if ordinary {
-                        Ok(Some(Cow::Borrowed(parent)))
-                    } else {
-                        nearest_guard(conn, hit).map(|v| v.map(Cow::Owned))
-                    }
-                }
+                Ok(Some(GuardChoice::Cached(
+                    entry.insert(GuardState::Ready(value)),
+                )))
+            }
+            Entry::Occupied(entry) => match entry.into_mut() {
+                GuardState::Consumed => Ok(None),
+                slot => Ok(Some(GuardChoice::Cached(slot))),
             },
-            // Keep the exact original distance/tie selection for multiple
-            // guards. Do not pre-decode any unselected row.
-            _ => nearest_guard(conn, hit).map(|v| v.map(Cow::Owned)),
         }
     }
 }
@@ -510,11 +605,17 @@ fn assemble_inner(
         let guard = if guard_needed(&hit) {
             let parent = match &mut guards {
                 Some(guards) => guards.nearest(conn, &hit)?,
-                None => nearest_guard(conn, &hit)?.map(std::borrow::Cow::Owned),
+                None => nearest_guard(conn, &hit)?.map(GuardChoice::Owned),
             };
             match parent {
-                Some(parent) if !seen.contains(fields(&parent, "chunk_id")?) => Some(parent),
-                _ => None,
+                Some(parent) if seen.contains(fields(parent.as_ref(), "chunk_id")?) => {
+                    // A previously accepted guard no longer needs a second
+                    // retained copy; it has already been decoded under this
+                    // snapshot and is present in the context.
+                    drop(parent.into_owned());
+                    None
+                }
+                other => other,
             }
         } else {
             None
@@ -712,3 +813,7 @@ mod stage_profile {
 #[cfg(test)]
 #[path = "retrieval/context_profile.rs"]
 mod context_profile;
+
+#[cfg(test)]
+#[path = "retrieval/scale_profile.rs"]
+mod scale_profile;
