@@ -81,51 +81,57 @@ fn fixed(mantissa: &str, exponent: i32) -> String {
     }
     out
 }
-fn string(out: &mut Vec<u8>, value: &str) -> Result<()> {
+fn bytes(out: &mut impl std::io::Write, value: &[u8]) -> Result<()> {
+    out.write_all(value)
+        .map_err(|_| "invalid_json_write".into())
+}
+fn string(out: &mut impl std::io::Write, value: &str) -> Result<()> {
     serde_json::to_writer(out, value).map_err(|_| "invalid_json_string".into())
 }
-fn write(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<()> {
+fn write(value: &Value, out: &mut impl std::io::Write, depth: usize) -> Result<()> {
     require(depth <= MAX_DEPTH, "json_nesting_limit")?;
     match value {
-        Value::Null => out.extend(b"null"),
-        Value::Bool(v) => out.extend(if *v { &b"true"[..] } else { &b"false"[..] }),
+        Value::Null => bytes(out, b"null")?,
+        Value::Bool(v) => bytes(out, if *v { b"true" } else { b"false" })?,
         Value::String(s) => string(out, s)?,
         Value::Number(n) => {
             if n.as_i64().is_some() || n.as_u64().is_some() {
                 // Display writes the retained decimal integer spelling,
                 // including -0, without an intermediate String.
-                use std::io::Write;
                 write!(out, "{n}").map_err(|_| "invalid_json_number")?;
             } else {
                 let raw = n.to_string();
                 if raw.contains(['.', 'e', 'E']) {
-                    out.extend(float(n.as_f64().ok_or("nonfinite_json_number")?)?.as_bytes());
+                    bytes(
+                        out,
+                        float(n.as_f64().ok_or("nonfinite_json_number")?)?.as_bytes(),
+                    )?;
                 } else {
-                    out.extend(raw.as_bytes());
+                    bytes(out, raw.as_bytes())?;
                 }
             }
         }
         Value::Array(xs) => {
-            out.push(b'[');
+            bytes(out, &[b'['])?;
             for (i, x) in xs.iter().enumerate() {
                 if i != 0 {
-                    out.push(b',');
+                    bytes(out, &[b','])?;
                 }
                 write(x, out, depth + 1)?;
             }
-            out.push(b']');
+            bytes(out, &[b']'])?;
         }
         Value::Object(xs) => {
-            out.push(b'{');
+            bytes(out, &[b'{'])?;
             // Avoid allocating and looking up keys again when the map is
             // already ordered. Feature-unified insertion-order maps still
             // use the explicit lexical ordering contract.
             let mut pair = |(i, (key, value)): (usize, (&String, &Value))| -> Result<()> {
                 if i != 0 {
-                    out.push(b',');
+                    bytes(out, &[b','])?;
                 }
                 string(out, key)?;
-                out.push(b':');
+                bytes(out, &[b':'])?;
                 write(value, out, depth + 1)
             };
             if xs.keys().is_sorted() {
@@ -135,7 +141,7 @@ fn write(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<()> {
                 entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
                 entries.into_iter().enumerate().try_for_each(&mut pair)?;
             }
-            out.push(b'}');
+            bytes(out, &[b'}'])?;
         }
     }
     Ok(())
@@ -145,6 +151,40 @@ pub fn canonical(value: &Value) -> Result<Vec<u8>> {
     write(value, &mut out, 0)?;
     require(out.len() <= MAX_BYTES, "json_byte_limit")?;
     Ok(out)
+}
+
+/// SHA-256 of the exact canonical bytes, without retaining the serialized
+/// document. The writer still checks every value before the final byte limit.
+pub fn canonical_sha256(value: &Value) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::{self, BufWriter, Write};
+    struct Sink {
+        hash: Sha256,
+        len: usize,
+    }
+    impl Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.len = self.len.saturating_add(bytes.len());
+            self.hash.update(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    // Coalesce small serializer writes before updating the digest.
+    let mut out = BufWriter::with_capacity(
+        8192,
+        Sink {
+            hash: Sha256::new(),
+            len: 0,
+        },
+    );
+    write(value, &mut out, 0)?;
+    out.flush().map_err(|_| "invalid_json_write")?;
+    let sink = out.into_inner().map_err(|_| "invalid_json_write")?;
+    require(sink.len <= MAX_BYTES, "json_byte_limit")?;
+    Ok(format!("{:x}", sink.hash.finalize()))
 }
 pub fn canonical_bytes(raw: &[u8]) -> Result<Vec<u8>> {
     canonical(&parse(raw)?)
@@ -228,7 +268,9 @@ mod canonical_writer_tests {
     proptest! {
         #[test]
         fn sorted_writer_preserves_previous_canonical_bytes(v in arbitrary_value()) {
-            prop_assert_eq!(canonical(&v),old(&v));
+            let expected=old(&v);
+            prop_assert_eq!(canonical(&v),expected.clone());
+            prop_assert_eq!(canonical_sha256(&v),expected.map(|bytes|sha(&bytes)));
         }
     }
     #[test]
@@ -248,15 +290,68 @@ mod canonical_writer_tests {
         ] {
             let value = parse_preserving(raw.as_bytes(), MAX_BYTES).unwrap();
             assert_eq!(canonical(&value), old(&value), "{raw}");
+            assert_eq!(
+                canonical_sha256(&value),
+                old(&value).map(|b| sha(&b)),
+                "{raw}"
+            );
         }
         let mut depth = Value::Null;
         for _ in 0..=MAX_DEPTH {
             depth = Value::Array(vec![depth]);
         }
         assert_eq!(canonical(&depth), old(&depth));
+        assert_eq!(canonical_sha256(&depth), old(&depth).map(|b| sha(&b)));
         let value = Value::String("a".repeat(MAX_BYTES));
         assert_eq!(canonical(&value), old(&value));
+        assert_eq!(canonical_sha256(&value), old(&value).map(|b| sha(&b)));
     }
+
+    #[test]
+    #[ignore = "manual canonical digest benchmark"]
+    fn canonical_digest_comparison() {
+        use std::{hint::black_box, time::Instant};
+        let fixtures=[
+            ("small",json!({"seq":1,"snapshot":{"tasks":{"a":{"verified":true}},"component_overrides":{}}})),
+            ("integers",json!((0..100000u64).collect::<Vec<_>>())),
+            ("objects",json!((0..20000u64).map(|i|json!({"id":i,"name":"검증","verified":true,"duration_ms":i*3,"metrics":{"count":i,"score":42}})).collect::<Vec<_>>())),
+        ];
+        let mut cases = Vec::new();
+        for (name, v) in fixtures {
+            let bytes = canonical(&v).unwrap();
+            let expected = sha(&bytes);
+            let repeats = if name == "small" { 1000 } else { 1 };
+            let mut times = [vec![], vec![]];
+            for i in 0..23 {
+                for arm in if i % 2 == 0 { [0, 1] } else { [1, 0] } {
+                    let t = Instant::now();
+                    for _ in 0..repeats {
+                        let digest = if arm == 0 {
+                            sha(&canonical(black_box(&v)).unwrap())
+                        } else {
+                            canonical_sha256(black_box(&v)).unwrap()
+                        };
+                        assert_eq!(digest, expected);
+                    }
+                    let ms = t.elapsed().as_secs_f64() * 1000.0;
+                    if i >= 2 {
+                        times[arm].push(ms);
+                    }
+                }
+            }
+            let stats = |mut v: Vec<f64>| {
+                v.sort_by(f64::total_cmp);
+                json!({"p50_ms":v[v.len()/2],"p95_ms":v[(v.len()*95).div_ceil(100)-1],"samples_ms":v})
+            };
+            let [before, after] = times;
+            cases.push(json!({"case":name,"bytes":bytes.len(),"hashes_per_sample":repeats,"before":stats(before),"after":stats(after)}));
+        }
+        println!(
+            "CANONICAL_DIGEST={}",
+            json!({"pairs":21,"warmups":2,"cases":cases})
+        );
+    }
+
     #[test]
     #[ignore = "manual paired canonical writer benchmark"]
     fn canonical_writer_comparison() {

@@ -88,6 +88,7 @@ pub fn matched(hit: &Value, tokens: &[String]) -> Result<Vec<String>> {
 fn rank(hit: &mut Value, tokens: &[String]) -> Result<()> {
     rank_with(hit, &Scorer::new(tokens))
 }
+#[cfg(test)]
 fn rank_with(hit: &mut Value, scorer: &Scorer<'_>) -> Result<()> {
     let headings: Vec<String> = decode(hit["heading_path"].clone())?;
     let title = format!("{} {}", fields(hit, "skill_name")?, headings.join(" ")).to_lowercase();
@@ -468,14 +469,20 @@ pub fn diversity(hits: &[Value], score_key: &str, owner_key: &str) -> Result<Vec
                 .ok_or("invalid_retrieval_score".to_owned())
         })
         .collect::<Result<_>>()?;
+    diversity_order(&scores, |i| fields(&hits[i], owner_key))
+}
+fn diversity_order<'a>(
+    scores: &[f64],
+    owner: impl Fn(usize) -> Result<&'a str>,
+) -> Result<Vec<usize>> {
     let best = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let mut lookup = BTreeMap::new();
     let mut order = Vec::new();
-    for (i, h) in hits.iter().enumerate() {
-        if scores[i] < 5f64.max(best * 0.68) {
+    for (i, score) in scores.iter().enumerate() {
+        if *score < 5f64.max(best * 0.68) {
             continue;
         }
-        let owner = fields(h, owner_key)?;
+        let owner = owner(i)?;
         let next_group = lookup.len();
         let (group, depth) = lookup.entry(owner).or_insert((next_group, 0usize));
         order.push((*depth, *group, i));
@@ -491,44 +498,135 @@ pub fn diversity(hits: &[Value], score_key: &str, owner_key: &str) -> Result<Vec
     Ok(order.into_iter().map(|(_, _, index)| index).collect())
 }
 const COLUMNS:&str="c.chunk_id,c.source_id,c.heading_path_json,c.start_line,c.end_line,c.start_char,c.end_char,c.start_byte,c.end_byte,c.content_sha256,c.content,c.facets_json,s.skill_name,s.source_path,s.source_sha256,s.kind,s.description";
-fn unpack(row: &Row<'_>) -> Result<Value> {
-    let text = |i| -> Result<String> { sql(row.get(i)) };
-    let number = |i| -> Result<i64> { sql(row.get(i)) };
-    let parse = |i| -> Result<Value> {
-        let raw = sql(row.get_ref(i))?;
-        match raw.as_str() {
-            Ok(raw) => serde_json::from_str(raw).map_err(|_| "invalid_index_json".into()),
-            Err(_) => serde_json::from_str(&text(i)?).map_err(|_| "invalid_index_json".into()),
-        }
+// SQL-native representation. JSON-valued fields intentionally retain
+// their legacy shape validation timing; SQL decoding does not reject
+// a malformed heading/facet solely because it is not a typed array/map.
+struct SqlHit {
+    chunk_id: String,
+    source_id: i64,
+    heading_path: Value,
+    start_line: i64,
+    end_line: i64,
+    start_char: i64,
+    end_char: i64,
+    start_byte: i64,
+    end_byte: i64,
+    content_sha256: String,
+    content: String,
+    facets: Value,
+    skill_name: String,
+    source_path: String,
+    source_sha256: String,
+    kind: String,
+    description: String,
+    fts_rank: f64,
+}
+impl SqlHit {
+    fn read(row: &Row<'_>) -> Result<Self> {
+        let text = |i| -> Result<String> { sql(row.get(i)) };
+        let number = |i| -> Result<i64> { sql(row.get(i)) };
+        let parse = |i| -> Result<Value> {
+            let raw = sql(row.get_ref(i))?;
+            match raw.as_str() {
+                Ok(raw) => serde_json::from_str(raw).map_err(|_| "invalid_index_json".into()),
+                Err(_) => serde_json::from_str(&text(i)?).map_err(|_| "invalid_index_json".into()),
+            }
+        };
+        let rank: f64 = sql(row.get(17))?;
+        require(rank.is_finite(), "invalid_index_rank")?;
+        Ok(Self {
+            chunk_id: text(0)?,
+            source_id: number(1)?,
+            heading_path: parse(2)?,
+            start_line: number(3)?,
+            end_line: number(4)?,
+            start_char: number(5)?,
+            end_char: number(6)?,
+            start_byte: number(7)?,
+            end_byte: number(8)?,
+            content_sha256: text(9)?,
+            content: text(10)?,
+            facets: parse(11)?,
+            skill_name: text(12)?,
+            source_path: text(13)?,
+            source_sha256: text(14)?,
+            kind: text(15)?,
+            description: text(16)?,
+            fts_rank: rank,
+        })
+    }
+    fn into_value(self) -> Value {
+        Value::Object(
+            [
+                ("chunk_id", Value::from(self.chunk_id)),
+                ("source_id", Value::from(self.source_id)),
+                ("heading_path", self.heading_path),
+                ("start_line", Value::from(self.start_line)),
+                ("end_line", Value::from(self.end_line)),
+                ("start_char", Value::from(self.start_char)),
+                ("end_char", Value::from(self.end_char)),
+                ("start_byte", Value::from(self.start_byte)),
+                ("end_byte", Value::from(self.end_byte)),
+                ("content_sha256", Value::from(self.content_sha256)),
+                ("content", Value::from(self.content)),
+                ("facets", self.facets),
+                ("skill_name", Value::from(self.skill_name)),
+                ("source_path", Value::from(self.source_path)),
+                ("source_sha256", Value::from(self.source_sha256)),
+                ("kind", Value::from(self.kind)),
+                ("description", Value::from(self.description)),
+                ("fts_rank", Value::from(self.fts_rank)),
+            ]
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
+        )
+    }
+    fn rank<'a>(self, scorer: &Scorer<'a>) -> Result<RankedSql<'a>> {
+        let title = normalized_title(&self.skill_name, &self.heading_path)?;
+        let desc = lower(&self.description);
+        let content = lower(&self.content);
+        let (terms, score, _) = scorer.score(&title, &desc, &content);
+        Ok(RankedSql {
+            row: self,
+            score,
+            terms,
+        })
+    }
+}
+fn lower(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.is_ascii() && !text.bytes().any(|b| b.is_ascii_uppercase()) {
+        std::borrow::Cow::Borrowed(text)
+    } else {
+        std::borrow::Cow::Owned(text.to_lowercase())
+    }
+}
+fn normalized_title(name: &str, headings: &Value) -> Result<String> {
+    // Preserve the old deserialization error for malformed headings.
+    let borrowed = headings
+        .as_array()
+        .and_then(|xs| xs.iter().map(Value::as_str).collect::<Option<Vec<_>>>());
+    let joined = match borrowed {
+        Some(xs) => xs.join(" "),
+        None => decode::<Vec<String>>(headings.clone())?.join(" "),
     };
-    let rank: f64 = sql(row.get(17))?;
-    require(rank.is_finite(), "invalid_index_rank")?;
-    // Move the strings and parsed values directly into the returned object.
-    Ok(Value::Object(
-        [
-            ("chunk_id", Value::from(text(0)?)),
-            ("source_id", Value::from(number(1)?)),
-            ("heading_path", parse(2)?),
-            ("start_line", Value::from(number(3)?)),
-            ("end_line", Value::from(number(4)?)),
-            ("start_char", Value::from(number(5)?)),
-            ("end_char", Value::from(number(6)?)),
-            ("start_byte", Value::from(number(7)?)),
-            ("end_byte", Value::from(number(8)?)),
-            ("content_sha256", Value::from(text(9)?)),
-            ("content", Value::from(text(10)?)),
-            ("facets", parse(11)?),
-            ("skill_name", Value::from(text(12)?)),
-            ("source_path", Value::from(text(13)?)),
-            ("source_sha256", Value::from(text(14)?)),
-            ("kind", Value::from(text(15)?)),
-            ("description", Value::from(text(16)?)),
-            ("fts_rank", Value::from(rank)),
-        ]
-        .into_iter()
-        .map(|(key, value)| (key.to_owned(), value))
-        .collect(),
-    ))
+    Ok(format!("{name} {joined}").to_lowercase())
+}
+struct RankedSql<'a> {
+    row: SqlHit,
+    score: u64,
+    terms: Vec<&'a str>,
+}
+impl RankedSql<'_> {
+    fn into_value(self) -> Value {
+        let mut hit = self.row.into_value();
+        hit["retrieval_score"] = json!(self.score);
+        hit["matched_terms"] = json!(self.terms);
+        hit
+    }
+}
+fn unpack(row: &Row<'_>) -> Result<Value> {
+    Ok(SqlHit::read(row)?.into_value())
 }
 fn unique(xs: &[String]) -> Vec<&str> {
     let mut seen = BTreeSet::new();
@@ -565,6 +663,19 @@ pub fn candidates(
     dimensions: &[String],
     limit: usize,
 ) -> Result<Vec<Value>> {
+    Ok(sql_candidates(conn, tokens, owners, dimensions, limit)?
+        .into_iter()
+        .map(SqlHit::into_value)
+        .collect())
+}
+
+fn sql_candidates(
+    conn: &Connection,
+    tokens: &[String],
+    owners: &[String],
+    dimensions: &[String],
+    limit: usize,
+) -> Result<Vec<SqlHit>> {
     let (owners, dims) = filters(owners, dimensions, limit)?;
     if tokens.is_empty() {
         return Ok(vec![]);
@@ -601,7 +712,7 @@ pub fn candidates(
     let mut rows = sql(stmt.query(params_from_iter(params)))?;
     let mut out = Vec::new();
     while let Some(r) = sql(rows.next())? {
-        out.push(unpack(r)?);
+        out.push(SqlHit::read(r)?);
     }
     Ok(out)
 }
@@ -623,7 +734,9 @@ pub fn nearest_guard(conn: &Connection, hit: &Value) -> Result<Option<Value>> {
     }
 }
 fn guard_needed(hit: &Value) -> bool {
-    let facets = &hit["facets"];
+    needs_guard(&hit["facets"])
+}
+fn needs_guard(facets: &Value) -> bool {
     (!facets["procedure"].is_null() || !facets["tool_command"].is_null())
         && facets["constraint"].is_null()
         && facets["precondition"].is_null()
@@ -728,6 +841,9 @@ impl GuardIndex {
             .filter(|hit| guard_needed(hit))
             .filter_map(|hit| hit["source_id"].as_i64())
             .collect();
+        Self::load_sources(conn, sources)
+    }
+    fn load_sources(conn: &Connection, sources: BTreeSet<i64>) -> Result<Self> {
         let mut guards = BTreeMap::<i64, Vec<GuardMeta>>::new();
         if !sources.is_empty() {
             // Normal chunk IDs are short; do not retain oversized index
@@ -878,20 +994,35 @@ fn assemble_inner(
         (1..=36_000).contains(&budget),
         "skill_rag_context_budget_invalid",
     )?;
-    let mut context = Context::default();
-    let mut seen = BTreeSet::new();
-    let mut cache = Cache::new();
     let roots = Roots::new(roots)?;
     let order = diversity(&ranked, "retrieval_score", "skill_name")?;
     // If the optimization query fails (e.g. a malformed index), retain the
     // original per-hit query and its failure/validation behavior.
-    let mut guards = if snapshot {
+    let guards = if snapshot {
         GuardIndex::load(conn, &ranked, &order).ok()
     } else {
         None
     };
-    for i in order {
-        let hit = std::mem::take(&mut ranked[i]);
+    assemble_ordered(
+        conn,
+        order.into_iter().map(|i| std::mem::take(&mut ranked[i])),
+        budget,
+        &roots,
+        guards,
+    )
+}
+
+fn assemble_ordered(
+    conn: &Connection,
+    ranked: impl IntoIterator<Item = Value>,
+    budget: usize,
+    roots: &Roots,
+    mut guards: Option<GuardIndex>,
+) -> Result<Context> {
+    let mut context = Context::default();
+    let mut seen = BTreeSet::new();
+    let mut cache = Cache::new();
+    for hit in ranked {
         let id = fields(&hit, "chunk_id")?;
         if seen.contains(id) {
             continue;
@@ -924,7 +1055,7 @@ fn assemble_inner(
             continue;
         }
         for row in chosen {
-            verify_hit(row, &roots, &mut cache)?;
+            verify_hit(row, roots, &mut cache)?;
             seen.insert(fields(row, "chunk_id")?.to_owned());
         }
         context.used += cost;
@@ -972,21 +1103,172 @@ pub fn search(args: Search) -> Result<Value> {
     // A single read snapshot avoids acquiring and releasing a SQLite read
     // transaction for every guard query. Keep caller-owned assemble() unchanged.
     let tx = sql(conn.transaction_with_behavior(rusqlite::TransactionBehavior::Deferred))?;
-    let mut rows = candidates(&tx, &tokens, &args.owners, &args.dimensions, 256)?;
+    let rows = sql_candidates(&tx, &tokens, &args.owners, &args.dimensions, 256)?;
     let scorer = Scorer::new(&tokens);
-    for hit in &mut rows {
-        rank_with(hit, &scorer)?;
-    }
+    let mut rows: Vec<_> = rows
+        .into_iter()
+        .map(|row| row.rank(&scorer))
+        .collect::<Result<_>>()?;
     rows.sort_by(|a, b| {
-        b["retrieval_score"]
-            .as_u64()
-            .cmp(&a["retrieval_score"].as_u64())
-            .then(a["chunk_id"].as_str().cmp(&b["chunk_id"].as_str()))
+        b.score
+            .cmp(&a.score)
+            .then(a.row.chunk_id.cmp(&b.row.chunk_id))
     });
     let count = rows.len();
-    let state = assemble_inner(&tx, rows, args.budget_bytes, &args.roots, true)?;
+    let state = assemble_sql(&tx, rows, args.budget_bytes, &args.roots)?;
     sql(tx.commit())?;
     Ok(result(&args, state, count))
+}
+fn assemble_sql(
+    conn: &Connection,
+    ranked: Vec<RankedSql<'_>>,
+    budget: usize,
+    roots: &[PathBuf],
+) -> Result<Context> {
+    require(
+        (1..=36_000).contains(&budget),
+        "skill_rag_context_budget_invalid",
+    )?;
+    let roots = Roots::new(roots)?;
+    let scores: Vec<_> = ranked.iter().map(|r| r.score as f64).collect();
+    let order = diversity_order(&scores, |i| Ok(ranked[i].row.skill_name.as_str()))?;
+    let sources = order
+        .iter()
+        .map(|&i| &ranked[i].row)
+        .filter(|r| needs_guard(&r.facets))
+        .map(|r| r.source_id)
+        .collect();
+    let guards = GuardIndex::load_sources(conn, sources).ok();
+    let mut rows: Vec<_> = ranked.into_iter().map(Some).collect();
+    // Only candidates that survive the diversity threshold cross the
+    // dynamic JSON boundary, one at a time. Guards and source verification
+    // use the same assembly routine as host-owned JSON candidates.
+    assemble_ordered(
+        conn,
+        order
+            .into_iter()
+            .map(|i| rows[i].take().unwrap().into_value()),
+        budget,
+        &roots,
+        guards,
+    )
+}
+
+#[cfg(test)]
+mod typed_retrieval_tests {
+    use super::*;
+    use std::fs;
+    fn legacy_search(args: Search) -> Result<Value> {
+        require(
+            (1..=36_000).contains(&args.budget_bytes),
+            "skill_rag_context_budget_invalid",
+        )?;
+        let tokens = terms(&args.question, &args.aliases, &args.ignored_terms)?;
+        if tokens.is_empty() {
+            filters(&args.owners, &args.dimensions, 256)?;
+            return Ok(result(&args, Context::default(), 0));
+        }
+        let mut conn = store::open(&args.db)?;
+        let tx = sql(conn.transaction_with_behavior(rusqlite::TransactionBehavior::Deferred))?;
+        let mut rows = candidates(&tx, &tokens, &args.owners, &args.dimensions, 256)?;
+        let scorer = Scorer::new(&tokens);
+        for row in &mut rows {
+            rank_with(row, &scorer)?;
+        }
+        rows.sort_by(|a, b| {
+            b["retrieval_score"]
+                .as_u64()
+                .cmp(&a["retrieval_score"].as_u64())
+                .then(a["chunk_id"].as_str().cmp(&b["chunk_id"].as_str()))
+        });
+        let count = rows.len();
+        let state = assemble_inner(&tx, rows, args.budget_bytes, &args.roots, true)?;
+        sql(tx.commit())?;
+        Ok(result(&args, state, count))
+    }
+    fn fixture(root: &std::path::Path) -> Vec<Value> {
+        (0..32)
+            .map(|i| {
+                let file = root.join(format!("source-{i:03}.md"));
+                let mut text = format!("---\nname: fixture-{i}\ndescription: recovery\n---\n");
+                for j in 0..16 {
+                    let body = match (i + j) % 4 {
+                        0 => "Verify transaction rollback and preserve snapshot evidence.",
+                        1 => "Run transaction rollback and verify results.",
+                        2 => "Do not omit safeguards. 검증 café.",
+                        _ => "Unrelated graphics and network procedure.",
+                    };
+                    text.push_str(&format!("## Section {j}\n{body}\n"));
+                }
+                fs::write(&file, text).unwrap();
+                json!({"name":format!("owner-{}",i%8),"path":file})
+            })
+            .collect()
+    }
+    fn request(
+        db: &std::path::Path,
+        root: &std::path::Path,
+        question: &str,
+        budget: usize,
+        owners: Vec<&str>,
+        dimensions: Vec<&str>,
+    ) -> Value {
+        json!({"db":db,"roots":[root],"question":question,"budget_bytes":budget,"owners":owners,"dimensions":dimensions})
+    }
+    fn assert_paths(v: Value) {
+        let expected = legacy_search(decode(v.clone()).unwrap());
+        assert_eq!(search(decode(v).unwrap()), expected);
+    }
+    #[test]
+    fn typed_search_preserves_both_formats_and_context_guards() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("sources");
+        fs::create_dir(&root).unwrap();
+        let entries = fixture(&root);
+        for v2 in [false, true] {
+            let db = d.path().join(if v2 { "v2.db" } else { "v1.db" });
+            if v2 {
+                store::rebuild_v2(&db, decode(json!(entries)).unwrap(), &[root.clone()]).unwrap();
+            } else {
+                store::rebuild(&db, decode(json!(entries)).unwrap(), &[root.clone()]).unwrap();
+            }
+            for (q, owners, dims) in [
+                (
+                    "verify transaction rollback snapshot recovery evidence",
+                    vec![],
+                    vec![],
+                ),
+                ("transaction recovery", vec!["owner-1"], vec![]),
+                ("검증 café", vec![], vec!["constraint"]),
+                ("graphics", vec![], vec![]),
+                ("nonexistent", vec![], vec![]),
+                ("!", vec![], vec![]),
+            ] {
+                for budget in [512, 16000, 36000] {
+                    let mut v = request(&db, &root, q, budget, owners.clone(), dims.clone());
+                    v["aliases"] = json!(["verify transaction", "rollback snapshot"]);
+                    assert_paths(v);
+                }
+            }
+            let v = request(
+                &db,
+                &root,
+                "verify transaction rollback snapshot recovery evidence",
+                16000,
+                vec![],
+                vec![],
+            );
+            let expected = search(decode(v.clone()).unwrap()).unwrap();
+            assert!(expected["selected_chunk_count"].as_u64().unwrap() > 0);
+            // Invalid JSON shapes retain the original heading validation.
+            let c = Connection::open(&db).unwrap();
+            c.execute("UPDATE source_chunks SET heading_path_json='{}'", [])
+                .unwrap();
+            drop(c);
+            assert_paths(v.clone());
+            assert!(search(decode(v).unwrap()).is_err());
+        }
+    }
 }
 fn result(args: &Search, state: Context, count: usize) -> Value {
     let mut output = json!({"schema_version":"evidence-rag-search.v1","status":"retrieved_source_verified","query":args.question,

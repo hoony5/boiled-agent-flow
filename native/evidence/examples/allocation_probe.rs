@@ -86,7 +86,23 @@ fn finish(m: Mark) -> serde_json::Value {
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let case = &args[0];
-    let (result, memory) = if case == "rank" {
+    let (result, memory) = if case == "hash-buffered" || case == "hash-streaming" {
+        let n: usize = args[1].parse().unwrap();
+        assert!((1..=50000).contains(&n));
+        let input=json!((0..n as u64).map(|i|json!({"id":i,"name":"검증","verified":true,"duration_ms":i*3,"metrics":{"count":i,"score":42}})).collect::<Vec<_>>());
+        let hash = || {
+            if case == "hash-streaming" {
+                boiled_evidence_core::strict_json::canonical_sha256(&input).unwrap()
+            } else {
+                sha(&boiled_evidence_core::strict_json::canonical(&input).unwrap())
+            }
+        };
+        drop(hash());
+        let m = begin();
+        let digest = hash();
+        let memory = finish(m);
+        (json!({"canonical_sha256":digest}), memory)
+    } else if case == "rank" {
         use boiled_evidence_core::skill_rank::{rank, Ranking};
         let n: usize = args[1].parse().unwrap();
         assert!((1..=512).contains(&n));

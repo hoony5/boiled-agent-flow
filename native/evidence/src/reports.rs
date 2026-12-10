@@ -32,6 +32,20 @@ fn guard(raw: &[u8]) -> Result<()> {
         (1..=2_000_000).contains(&raw.len()),
         "invalid_test_report_size",
     )?;
+    // Match the legacy case-insensitive, NUL-stripped byte stream.
+    // Ordinary UTF-8 reports do not need a normalized copy.
+    static FORBIDDEN: std::sync::LazyLock<aho_corasick::AhoCorasick> =
+        std::sync::LazyLock::new(|| {
+            aho_corasick::AhoCorasickBuilder::new()
+                .ascii_case_insensitive(true)
+                .build(["<!DOCTYPE", "<!ENTITY"])
+                .unwrap()
+        });
+    if !raw.contains(&0) {
+        return require(!FORBIDDEN.is_match(raw), "xml_external_entities_forbidden");
+    }
+    // For NUL-interleaved input keep the original normalization and
+    // match contract. The measured state-machine variant was slower.
     let normalized: Vec<_> = raw
         .iter()
         .filter(|x| **x != 0)
@@ -216,4 +230,94 @@ fn coverage(cases: &[Case], required: &[String]) -> Result<()> {
         names == required.iter().collect(),
         "qa_report_test_identity_mismatch",
     )
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+    use proptest::prelude::*;
+    fn previous(raw: &[u8]) -> Result<()> {
+        require(
+            (1..=2_000_000).contains(&raw.len()),
+            "invalid_test_report_size",
+        )?;
+        let normalized: Vec<_> = raw
+            .iter()
+            .filter(|x| **x != 0)
+            .map(u8::to_ascii_uppercase)
+            .collect();
+        require(
+            !normalized.windows(9).any(|w| w == b"<!DOCTYPE")
+                && !normalized.windows(8).any(|w| w == b"<!ENTITY"),
+            "xml_external_entities_forbidden",
+        )
+    }
+    proptest! {
+        #[test]
+        fn streaming_guard_matches_normalized_windows(
+            parts in prop::collection::vec(prop_oneof![
+                any::<u8>().prop_map(|b|vec![b]),
+                prop::sample::select(vec![b"<!DOCTYPE".to_vec(),b"<!entity".to_vec(),b"<".to_vec(),b"\0".to_vec(),b"<!DOC".to_vec(),b"TYPE".to_vec(),b"<<!".to_vec(),b"entity".to_vec()]),
+                prop::collection::vec(any::<u8>(),0..30)
+            ],0..100)
+        ) {
+            let raw:Vec<_>=parts.into_iter().flatten().collect();
+            prop_assert_eq!(guard(&raw),previous(&raw));
+        }
+    }
+    #[test]
+    fn nul_and_case_positions_keep_previous_rejection() {
+        for pattern in [b"<!DOCTYPE".as_slice(), b"<!ENTITY".as_slice()] {
+            for pos in 0..=pattern.len() {
+                let mut raw = pattern.to_ascii_lowercase();
+                raw.insert(pos, 0);
+                assert_eq!(guard(&raw), previous(&raw));
+                assert!(guard(&raw).is_err());
+            }
+        }
+        for n in [0, 1, 2_000_000, 2_000_001] {
+            let raw = vec![b'x'; n];
+            assert_eq!(guard(&raw), previous(&raw));
+        }
+    }
+    #[test]
+    #[ignore = "manual XML guard benchmark"]
+    fn xml_guard_comparison() {
+        use std::{hint::black_box, time::Instant};
+        let mut cases = Vec::new();
+        for (name, raw) in [
+            ("ordinary", b"<testcase name=\"test\"/>".repeat(80000)),
+            ("text", vec![b'a'; 2_000_000]),
+            ("nul_interleaved", b"<\0t\0e\0s\0t\0>\0".repeat(150000)),
+        ] {
+            let mut times = [vec![], vec![]];
+            for i in 0..23 {
+                for arm in if i % 2 == 0 { [0, 1] } else { [1, 0] } {
+                    let t = Instant::now();
+                    let result = if arm == 0 {
+                        previous(black_box(&raw))
+                    } else {
+                        guard(black_box(&raw))
+                    };
+                    let ms = t.elapsed().as_secs_f64() * 1000.0;
+                    assert_eq!(result, Ok(()));
+                    if i >= 2 {
+                        times[arm].push(ms);
+                    }
+                }
+            }
+            let stats = |mut v: Vec<f64>| {
+                v.sort_by(f64::total_cmp);
+                json!({"p50_ms":v[v.len()/2],"p95_ms":v[(v.len()*95).div_ceil(100)-1],"samples_ms":v})
+            };
+            let [before, after] = times;
+            cases.push(
+                json!({"case":name,"bytes":raw.len(),"before":stats(before),"after":stats(after)}),
+            );
+        }
+        println!(
+            "XML_GUARD={}",
+            json!({"pairs":21,"warmups":2,"cases":cases})
+        );
+    }
 }

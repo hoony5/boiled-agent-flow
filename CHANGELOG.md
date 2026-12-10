@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep native SQL candidates typed through ranking and diversity selection, stream canonical journal digests, and avoid normalized copies for ordinary XML guard checks. See [retrieval and digest verification](docs/native-v0220-retrieval-boundary-verification.md).
+
 - Reuse exact lexical query plans with bounded multi-pattern matching and eliminate redundant canonical JSON key sorting and integer formatting allocations. See [query and canonical writer measurements](docs/native-v0220-query-canonical-verification.md).
 
 - Use typed Markdown ingestion and persistent per-transaction prepared statements; reuse integer topology for Ballistic capacity and strictly validate projected SSE summaries. See [typed-ingest and full CLI measurements](docs/native-v0220-typed-ingest-verification.md).

@@ -192,7 +192,7 @@ pub fn fold_segment_bytes(
             .ok_or("corrupt_event_chain")?;
         check_event(&event, seq, &previous)?;
         require(
-            digest_ok(&digest) && sha(&strict_json::canonical(&event)?) == digest,
+            digest_ok(&digest) && strict_json::canonical_sha256(&event)? == digest,
             "corrupt_event_chain",
         )?;
         apply_event(&mut patch, &event, &mut has, &mut snapshot)?;

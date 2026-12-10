@@ -228,3 +228,5 @@ Rust hosts may opt into bounded process-local reuse with store::RebuildCache::ne
 Internal parsing and SQLite ingestion now share typed documents/chunks/facets and reuse prepared statements for each transaction. The public JSON and v1/v2 schema contracts remain unchanged. SSE summary projection validates ignored JSON subtrees; complete event retrieval still returns full events. See [typed-ingest and SSE verification](../../docs/native-v0220-typed-ingest-verification.md).
 
 Lexical ranking reuses a request-local exact match plan; canonical JSON avoids redundant sorting and ordinary integer string allocation. See [query and canonical writer verification](../../docs/native-v0220-query-canonical-verification.md).
+
+Native ranking retains typed SQL rows until context assembly; canonical journal digests use bounded streaming serialization. See [retrieval boundary and digest measurements](../../docs/native-v0220-retrieval-boundary-verification.md).
