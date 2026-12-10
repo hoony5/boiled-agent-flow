@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add process-owned verified append-only v2 SQL indexing for Rust hosts, move unobserved journal state, avoid provider count strings and temporary cache projections, and keep typed RAG candidates through verification. See [prefix and aggregate measurements](docs/native-v0220-prefix-aggregate-verification.md).
+
 - Keep native SQL candidates typed through ranking and diversity selection, stream canonical journal digests, and avoid normalized copies for ordinary XML guard checks. See [retrieval and digest verification](docs/native-v0220-retrieval-boundary-verification.md).
 
 - Reuse exact lexical query plans with bounded multi-pattern matching and eliminate redundant canonical JSON key sorting and integer formatting allocations. See [query and canonical writer measurements](docs/native-v0220-query-canonical-verification.md).

@@ -230,3 +230,5 @@ Internal parsing and SQLite ingestion now share typed documents/chunks/facets an
 Lexical ranking reuses a request-local exact match plan; canonical JSON avoids redundant sorting and ordinary integer string allocation. See [query and canonical writer verification](../../docs/native-v0220-query-canonical-verification.md).
 
 Native ranking retains typed SQL rows until context assembly; canonical journal digests use bounded streaming serialization. See [retrieval boundary and digest measurements](../../docs/native-v0220-retrieval-boundary-verification.md).
+
+Rust hosts with append-only main-source manifests may opt into VerifiedPrefixIndex::new(max_index_bytes) and append_and_publish. The private temporary index revalidates all previous sources, appends only new rows, checks integrity and publishes a full backup. Changed/reordered/deleted prefixes or attachments require a fresh build. See [verified prefix contracts](../../docs/native-v0220-prefix-aggregate-verification.md).

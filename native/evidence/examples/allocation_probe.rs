@@ -1,6 +1,8 @@
 //! Allocation-request diagnostic for one actual Rust operation per process.
 //! This counts Rust System allocator requests, not SQLite C allocations,
 //! allocator overhead, OS working set, or a production latency benchmark.
+#[path = "support/aggregate.rs"]
+mod aggregate;
 use boiled_evidence_core::{common::sha, markdown, sse};
 use serde_json::json;
 use std::{
@@ -86,7 +88,40 @@ fn finish(m: Mark) -> serde_json::Value {
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let case = &args[0];
-    let (result, memory) = if case == "hash-buffered" || case == "hash-streaming" {
+    let (result, memory) = if matches!(case.as_str(), "journal-quiet" | "journal-observe") {
+        let n: usize = args[1].parse().unwrap();
+        let raw = aggregate::journal_fixture(n);
+        let zero = "0".repeat(64);
+        let run = || {
+            boiled_evidence_core::journal::fold_segment_bytes(
+                &raw,
+                0,
+                &zero,
+                false,
+                case == "journal-observe",
+            )
+            .unwrap()
+        };
+        drop(run());
+        let m = begin();
+        let result = run();
+        let memory = finish(m);
+        (result, memory)
+    } else if case == "provider-aggregate" {
+        let n: usize = args[1].parse().unwrap();
+        let rows = aggregate::provider_rows(n);
+        let tariff = json!(["1", "0.1", "1.25", "2.5", "5"]);
+        let elapsed = json!(10);
+        let run = || {
+            boiled_evidence_core::provider_rounds::summarize(&rows, &tariff, "30m", &elapsed)
+                .unwrap()
+        };
+        drop(run());
+        let m = begin();
+        let result = run();
+        let memory = finish(m);
+        (result, memory)
+    } else if case == "hash-buffered" || case == "hash-streaming" {
         let n: usize = args[1].parse().unwrap();
         assert!((1..=50000).contains(&n));
         let input=json!((0..n as u64).map(|i|json!({"id":i,"name":"검증","verified":true,"duration_ms":i*3,"metrics":{"count":i,"score":42}})).collect::<Vec<_>>());

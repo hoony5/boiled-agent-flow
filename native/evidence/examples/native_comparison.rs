@@ -1,5 +1,7 @@
 //! Compare two native evidence CLI executables using identical requests.
 //! CLI latency includes process launch, JSON encoding and output transfer.
+#[path = "support/aggregate.rs"]
+mod aggregate;
 use boiled_evidence_core::{common::sha, store};
 use serde_json::{json, Value};
 use std::{
@@ -430,8 +432,44 @@ fn query_hotpaths(before: &Path, after: &Path) -> Value {
         "candidate_sha256":sha(&std::fs::read(after).unwrap()),"cases":results})
 }
 
+fn journal_aggregate(before: &Path, after: &Path) -> Value {
+    let d = tempfile::tempdir().unwrap();
+    let mut cases = serde_json::Map::new();
+    for n in [2000, 12000] {
+        let raw = aggregate::journal_fixture(n);
+        let file = d.path().join(format!("journal-{n}.jsonl"));
+        std::fs::write(&file, &raw).unwrap();
+        for observe in [false, true] {
+            let request = json!({"op":"journal_fold_segment","path":file,"seq":0,"previous":"0".repeat(64),"has_state":false,"observe":observe});
+            let mut result = compare(before, after, &request, 15);
+            result["input_bytes"] = json!(raw.len());
+            result["tasks"] = json!(n);
+            cases.insert(format!("journal_{n}_{observe}"), result);
+        }
+    }
+    for n in [2000, 20000] {
+        let rows = aggregate::provider_rows(n);
+        let request = json!({"op":"provider_round_summary","rows":rows,"tariff":["1","0.1","1.25","2.5","5"],"ttl":"30m","elapsed_ms":10});
+        let mut result = compare(before, after, &request, 15);
+        result["rows"] = json!(n);
+        cases.insert(format!("provider_{n}"), result);
+    }
+    json!({"kind":"journal_provider_aggregate_cli","pairs":15,"baseline_sha256":sha(&std::fs::read(before).unwrap()),
+        "candidate_sha256":sha(&std::fs::read(after).unwrap()),"cases":cases})
+}
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--journal-aggregate" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&journal_aggregate(
+                Path::new(&args[1]),
+                Path::new(&args[2])
+            ))
+            .unwrap()
+        );
+        return;
+    }
     if args.len() == 3 && args[0] == "--query-hotpaths" {
         println!(
             "{}",

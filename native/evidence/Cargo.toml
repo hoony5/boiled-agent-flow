@@ -21,7 +21,7 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "arbitrary_precision", "raw_value"] }
 sha2 = "=0.10.9"
 regex = "=1.13.2"
-rusqlite = { version = "=0.43.0", features = ["bundled"] }
+rusqlite = { version = "=0.43.0", features = ["bundled", "backup"] }
 tempfile = "=3.27.0"
 xml-rs = "=0.8.29"
 base64 = "=0.22.1"

@@ -142,8 +142,9 @@ pub fn summarize(raw: &Value, tariff: &Value, ttl: &str, elapsed: &Value) -> Res
     let u = Usage::from(raw);
     let p = rates(tariff)?;
     let mut out = u.base(elapsed);
-    out.as_object_mut()
-        .unwrap()
-        .extend(estimate(&u, p, ttl).as_object().unwrap().clone());
+    let Value::Object(estimate) = estimate(&u, p, ttl) else {
+        unreachable!()
+    };
+    out.as_object_mut().unwrap().extend(estimate);
     Ok(out)
 }

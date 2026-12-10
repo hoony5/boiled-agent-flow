@@ -717,12 +717,15 @@ fn sql_candidates(
     Ok(out)
 }
 pub fn nearest_guard(conn: &Connection, hit: &Value) -> Result<Option<Value>> {
+    nearest_guard_for(conn, HitView::Json(hit))
+}
+fn nearest_guard_for(conn: &Connection, hit: HitView<'_>) -> Result<Option<Value>> {
     let q=format!("SELECT {COLUMNS},0.0 FROM source_chunks c JOIN source_documents s ON s.id=c.source_id WHERE c.source_id=? AND c.chunk_id<>? AND EXISTS (SELECT 1 FROM chunk_facets f WHERE f.chunk_id=c.chunk_id AND f.dimension IN ('constraint','precondition')) ORDER BY abs(c.start_line-?) LIMIT 1");
     let mut stmt = sql(conn.prepare_cached(&q))?;
     let mut rows = sql(stmt.query(rusqlite::params![
-        hit["source_id"].as_i64(),
-        fields(hit, "chunk_id")?,
-        hit["start_line"].as_i64()
+        hit.source_id(),
+        hit.id()?,
+        hit.start_line()
     ]))?;
     if let Some(row) = sql(rows.next())? {
         let mut h = unpack(row)?;
@@ -731,6 +734,96 @@ pub fn nearest_guard(conn: &Connection, hit: &Value) -> Result<Option<Value>> {
         Ok(Some(h))
     } else {
         Ok(None)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum HitView<'a> {
+    Json(&'a Value),
+    Sql(&'a SqlHit),
+}
+impl<'a> HitView<'a> {
+    fn id(self) -> Result<&'a str> {
+        match self {
+            Self::Json(v) => fields(v, "chunk_id"),
+            Self::Sql(v) => Ok(&v.chunk_id),
+        }
+    }
+    fn source_id(self) -> Option<i64> {
+        match self {
+            Self::Json(v) => v["source_id"].as_i64(),
+            Self::Sql(v) => Some(v.source_id),
+        }
+    }
+    fn start_line(self) -> Option<i64> {
+        match self {
+            Self::Json(v) => v["start_line"].as_i64(),
+            Self::Sql(v) => Some(v.start_line),
+        }
+    }
+    fn facets(self) -> &'a Value {
+        match self {
+            Self::Json(v) => &v["facets"],
+            Self::Sql(v) => &v.facets,
+        }
+    }
+    fn content(self) -> Result<&'a str> {
+        match self {
+            Self::Json(v) => fields(v, "content"),
+            Self::Sql(v) => Ok(&v.content),
+        }
+    }
+    fn source_path(self) -> Result<&'a str> {
+        match self {
+            Self::Json(v) => fields(v, "source_path"),
+            Self::Sql(v) => Ok(&v.source_path),
+        }
+    }
+    fn source_sha(self) -> Result<&'a str> {
+        match self {
+            Self::Json(v) => fields(v, "source_sha256"),
+            Self::Sql(v) => Ok(&v.source_sha256),
+        }
+    }
+    fn content_sha(self) -> Result<&'a str> {
+        match self {
+            Self::Json(v) => fields(v, "content_sha256"),
+            Self::Sql(v) => Ok(&v.content_sha256),
+        }
+    }
+    fn span(self) -> Result<(usize, usize)> {
+        let (start, end) = match self {
+            Self::Json(v) => (v["start_byte"].as_u64(), v["end_byte"].as_u64()),
+            Self::Sql(v) => (
+                u64::try_from(v.start_byte).ok(),
+                u64::try_from(v.end_byte).ok(),
+            ),
+        };
+        let convert = |n: Option<u64>| {
+            n.and_then(|v| usize::try_from(v).ok())
+                .ok_or_else(|| "skill_rag_chunk_source_mismatch".to_owned())
+        };
+        Ok((convert(start)?, convert(end)?))
+    }
+}
+trait AssemblyRow {
+    fn view(&self) -> HitView<'_>;
+    fn into_output(self) -> Value;
+}
+impl AssemblyRow for Value {
+    fn view(&self) -> HitView<'_> {
+        HitView::Json(self)
+    }
+    fn into_output(self) -> Value {
+        self
+    }
+}
+impl AssemblyRow for RankedSql<'_> {
+    fn view(&self) -> HitView<'_> {
+        HitView::Sql(&self.row)
+    }
+    fn into_output(self) -> Value {
+        self.into_value()
     }
 }
 fn guard_needed(hit: &Value) -> bool {
@@ -871,29 +964,39 @@ impl GuardIndex {
         })
     }
 
+    #[cfg(test)]
     fn nearest<'a>(
         &'a mut self,
         conn: &Connection,
         hit: &Value,
     ) -> Result<Option<GuardChoice<'a>>> {
+        self.nearest_for(conn, HitView::Json(hit))
+    }
+    fn nearest_for<'a>(
+        &'a mut self,
+        conn: &Connection,
+        hit: HitView<'_>,
+    ) -> Result<Option<GuardChoice<'a>>> {
         use std::collections::btree_map::Entry;
-        let Some(source) = hit["source_id"].as_i64() else {
-            return nearest_guard(conn, hit).map(|v| v.map(GuardChoice::Owned));
+        let Some(source) = hit.source_id() else {
+            return nearest_guard_for(conn, hit).map(|v| v.map(GuardChoice::Owned));
         };
-        let id = fields(hit, "chunk_id")?;
+        let id = hit.id()?;
         let Some(rows) = self.rows.get(&source) else {
             return Ok(None);
         };
-        let index = match guard_route(rows, id, hit["start_line"].as_i64()) {
+        let index = match guard_route(rows, id, hit.start_line()) {
             GuardRoute::Missing => return Ok(None),
             GuardRoute::Unique(index) => index,
-            GuardRoute::Sql => return nearest_guard(conn, hit).map(|v| v.map(GuardChoice::Owned)),
+            GuardRoute::Sql => {
+                return nearest_guard_for(conn, hit).map(|v| v.map(GuardChoice::Owned))
+            }
         };
         match self.decoded.entry((source, index)) {
             Entry::Vacant(entry) => {
                 // The original query still selects and decodes a guard
                 // on its first use. Only a matching unique ID is cached.
-                let Some(value) = nearest_guard(conn, hit)? else {
+                let Some(value) = nearest_guard_for(conn, hit)? else {
                     return Ok(None);
                 };
                 if fields(&value, "chunk_id")? != rows[index].id {
@@ -926,8 +1029,11 @@ fn chunk_sha_matches(content: &[u8], pin: &str) -> bool {
 
 type Cache = BTreeMap<(PathBuf, String), Vec<u8>>;
 fn verify_hit(hit: &Value, roots: &Roots, cache: &mut Cache) -> Result<()> {
-    let path = PathBuf::from(fields(hit, "source_path")?);
-    let digest = fields(hit, "source_sha256")?;
+    verify_view(HitView::Json(hit), roots, cache)
+}
+fn verify_view(hit: HitView<'_>, roots: &Roots, cache: &mut Cache) -> Result<()> {
+    let path = PathBuf::from(hit.source_path()?);
+    let digest = hit.source_sha()?;
     let raw = match cache.entry((path, digest.to_owned())) {
         std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
         std::collections::btree_map::Entry::Vacant(entry) => {
@@ -936,20 +1042,13 @@ fn verify_hit(hit: &Value, roots: &Roots, cache: &mut Cache) -> Result<()> {
             entry.insert(raw)
         }
     };
-    let start = hit["start_byte"]
-        .as_u64()
-        .and_then(|v| usize::try_from(v).ok())
-        .ok_or("skill_rag_chunk_source_mismatch")?;
-    let end = hit["end_byte"]
-        .as_u64()
-        .and_then(|v| usize::try_from(v).ok())
-        .ok_or("skill_rag_chunk_source_mismatch")?;
+    let (start, end) = hit.span()?;
     let content = raw
         .get(start..end)
         .ok_or("skill_rag_chunk_source_mismatch")?;
     require(
-        content == fields(hit, "content")?.as_bytes() && {
-            let pin = fields(hit, "content_sha256")?;
+        content == hit.content()?.as_bytes() && {
+            let pin = hit.content_sha()?;
             if start == 0 && end == raw.len() {
                 // The complete source bytes have already been checked
                 // against digest, including on a request-cache hit.
@@ -1012,9 +1111,9 @@ fn assemble_inner(
     )
 }
 
-fn assemble_ordered(
+fn assemble_ordered<T: AssemblyRow>(
     conn: &Connection,
-    ranked: impl IntoIterator<Item = Value>,
+    ranked: impl IntoIterator<Item = T>,
     budget: usize,
     roots: &Roots,
     mut guards: Option<GuardIndex>,
@@ -1023,20 +1122,18 @@ fn assemble_ordered(
     let mut seen = BTreeSet::new();
     let mut cache = Cache::new();
     for hit in ranked {
-        let id = fields(&hit, "chunk_id")?;
+        let view = hit.view();
+        let id = view.id()?;
         if seen.contains(id) {
             continue;
         }
-        let guard = if guard_needed(&hit) {
+        let guard = if needs_guard(view.facets()) {
             let parent = match &mut guards {
-                Some(guards) => guards.nearest(conn, &hit)?,
-                None => nearest_guard(conn, &hit)?.map(GuardChoice::Owned),
+                Some(guards) => guards.nearest_for(conn, view)?,
+                None => nearest_guard_for(conn, view)?.map(GuardChoice::Owned),
             };
             match parent {
                 Some(parent) if seen.contains(fields(parent.as_ref(), "chunk_id")?) => {
-                    // A previously accepted guard no longer needs a second
-                    // retained copy; it has already been decoded under this
-                    // snapshot and is present in the context.
                     drop(parent.into_owned());
                     None
                 }
@@ -1045,26 +1142,25 @@ fn assemble_ordered(
         } else {
             None
         };
-        let chosen = guard
-            .iter()
-            .map(|v| v.as_ref())
-            .chain(std::iter::once(&hit));
-        let cost = cost(chosen.clone())?;
-        if cost > budget - context.used {
+        // Preserve guard-before-hit cost and verification order. The
+        // expensive JSON projection is required only after acceptance.
+        let guard_cost = cost(guard.iter().map(|v| v.as_ref()))?;
+        let bytes = guard_cost + view.content()?.len() + 250;
+        if bytes > budget - context.used {
             context.skipped += 1;
             continue;
         }
-        for row in chosen {
-            verify_hit(row, roots, &mut cache)?;
-            seen.insert(fields(row, "chunk_id")?.to_owned());
+        if let Some(parent) = &guard {
+            verify_hit(parent.as_ref(), roots, &mut cache)?;
+            seen.insert(fields(parent.as_ref(), "chunk_id")?.to_owned());
         }
-        context.used += cost;
-        context.hits.extend(
-            guard
-                .map(|v| v.into_owned())
-                .into_iter()
-                .chain(std::iter::once(hit)),
-        );
+        verify_view(view, roots, &mut cache)?;
+        seen.insert(id.to_owned());
+        context.used += bytes;
+        if let Some(parent) = guard {
+            context.hits.push(parent.into_owned());
+        }
+        context.hits.push(hit.into_output());
     }
     Ok(context)
 }
@@ -1140,14 +1236,11 @@ fn assemble_sql(
         .collect();
     let guards = GuardIndex::load_sources(conn, sources).ok();
     let mut rows: Vec<_> = ranked.into_iter().map(Some).collect();
-    // Only candidates that survive the diversity threshold cross the
-    // dynamic JSON boundary, one at a time. Guards and source verification
-    // use the same assembly routine as host-owned JSON candidates.
+    // Typed candidates cross the JSON boundary only once accepted. The
+    // shared borrowed view preserves verification and error order.
     assemble_ordered(
         conn,
-        order
-            .into_iter()
-            .map(|i| rows[i].take().unwrap().into_value()),
+        order.into_iter().map(|i| rows[i].take().unwrap()),
         budget,
         &roots,
         guards,

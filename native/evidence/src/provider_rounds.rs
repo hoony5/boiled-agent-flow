@@ -4,15 +4,20 @@ use crate::{common::*, provider_cost, provider_policy};
 use serde_json::{json, Number, Value};
 use std::str::FromStr;
 
-fn integer(v: &Value) -> Option<String> {
-    let s = v.as_number()?.to_string();
-    (!s.contains(['.', 'e', 'E']) && (!s.starts_with('-') || s == "-0")).then(|| {
-        if s == "-0" {
-            "0".to_owned()
-        } else {
-            s
-        }
-    })
+enum Integer {
+    Small(u64),
+    Wide(String),
+}
+fn integer(v: &Value) -> Option<Integer> {
+    let n = v.as_number()?;
+    if let Some(n) = n.as_u64() {
+        return Some(Integer::Small(n));
+    }
+    let text = n.to_string();
+    if text == "-0" {
+        return Some(Integer::Small(0));
+    }
+    (!text.contains(['.', 'e', 'E']) && !text.starts_with('-')).then_some(Integer::Wide(text))
 }
 fn count(v: &Value) -> Value {
     if integer(v).is_some() {
@@ -58,27 +63,39 @@ fn sum(rows: &[Value], field: &str) -> Value {
     let mut total = 0u128;
     let mut large: Option<Vec<u8>> = None;
     for row in rows {
-        let Some(s) = integer(&row[field]) else {
+        let Some(n) = integer(&row[field]) else {
             return Value::Null;
         };
-        if let Some(digits) = large.as_mut() {
-            add(digits, &s);
-            continue;
+        if large.is_none() {
+            let small = match &n {
+                Integer::Small(v) => Some(*v as u128),
+                Integer::Wide(v) => v.parse::<u128>().ok(),
+            };
+            if let Some(next) = small.and_then(|v| total.checked_add(v)) {
+                total = next;
+                continue;
+            }
         }
-        if let Some(n) = s.parse::<u128>().ok().and_then(|n| total.checked_add(n)) {
-            total = n;
-        } else {
+        let digits = large.get_or_insert_with(|| {
             let mut digits = vec![0];
             add(&mut digits, &total.to_string());
-            add(&mut digits, &s);
-            large = Some(digits);
+            digits
+        });
+        match n {
+            Integer::Small(v) => add(digits, &v.to_string()),
+            Integer::Wide(v) => add(digits, &v),
         }
     }
-    let text = large.map_or_else(
-        || total.to_string(),
-        |d| d.into_iter().rev().map(|x| (x + b'0') as char).collect(),
-    );
-    Value::Number(Number::from_str(&text).expect("integer sum"))
+    if let Some(digits) = large {
+        let text: String = digits
+            .into_iter()
+            .rev()
+            .map(|x| (x + b'0') as char)
+            .collect();
+        Value::Number(Number::from_str(&text).expect("integer sum"))
+    } else {
+        Value::Number(Number::from_u128(total).expect("integer sum"))
+    }
 }
 pub fn raw_usage(rows: &[Value]) -> Value {
     json!({"input_tokens":sum(rows,"input_tokens"),"output_tokens":sum(rows,"output_tokens"),
@@ -93,18 +110,25 @@ pub fn stream(rows: &[Value]) -> Value {
 }
 pub fn summarize(rows: &[Value], tariff: &Value, ttl: &str, elapsed: &Value) -> Result<Value> {
     let mut usage = provider_cost::summarize(&raw_usage(rows), tariff, ttl, elapsed)?;
-    let cache: Vec<_> = rows
-        .iter()
-        .map(|r| {
-            json!({"input_tokens":r["input_tokens"],
-        "cached_tokens":r["cached_input_tokens"],"cache_write_tokens":r["cache_write_tokens"]})
-        })
-        .collect();
     usage["model_calls"] = json!(rows.len());
     usage["provider_rounds_observed"] = json!(rows.len());
-    usage["cache"] = provider_policy::cache_summary(&cache, "provider_round");
+    usage["cache"] = provider_policy::cache_summary_fields(
+        rows.iter().map(|r| {
+            (
+                &r["input_tokens"],
+                &r["cached_input_tokens"],
+                &r["cache_write_tokens"],
+            )
+        }),
+        rows.len(),
+        "provider_round",
+    );
     usage["provider_invoice_verified"] = json!(false);
-    Ok(json!({"usage":usage,"stream":stream(rows)}))
+    Ok(Value::Object(
+        [("usage".into(), usage), ("stream".into(), stream(rows))]
+            .into_iter()
+            .collect(),
+    ))
 }
 pub fn cost_batch(rows: &[Value]) -> Result<Value> {
     Ok(Value::Array(

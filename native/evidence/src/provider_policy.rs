@@ -144,14 +144,30 @@ fn pct(n: u64, d: u64) -> Option<f64> {
     format!("{ratio:.2}").parse().ok()
 }
 pub fn cache_summary(rows: &[Value], unit: &str) -> Value {
+    cache_summary_fields(
+        rows.iter().map(|r| {
+            (
+                &r["input_tokens"],
+                &r["cached_tokens"],
+                &r["cache_write_tokens"],
+            )
+        }),
+        rows.len(),
+        unit,
+    )
+}
+pub(crate) fn cache_summary_fields<'a>(
+    rows: impl IntoIterator<Item = (&'a Value, &'a Value, &'a Value)>,
+    row_count: usize,
+    unit: &str,
+) -> Value {
     let (mut total, mut cached, mut hits, mut measured, mut writes, mut known_writes) =
         (0u64, 0u64, 0u64, 0usize, 0u64, 0usize);
-    for row in rows {
-        let (Some(input), Some(read)) = (count(&row["input_tokens"]), count(&row["cached_tokens"]))
-        else {
+    for (input, read, write) in rows {
+        let (Some(input), Some(read)) = (count(input), count(read)) else {
             continue;
         };
-        let write = count(&row["cache_write_tokens"]);
+        let write = count(write);
         if read > input || write.is_some_and(|w| read + w > input) {
             continue;
         }
@@ -164,12 +180,12 @@ pub fn cache_summary(rows: &[Value], unit: &str) -> Value {
             known_writes += 1;
         }
     }
-    let complete = !rows.is_empty() && measured == rows.len();
+    let complete = row_count != 0 && measured == row_count;
     let rate = pct(cached, total);
-    json!({"unit":unit,"rows":rows.len(),"measured_rows":measured,"unknown_rows":rows.len()-measured,
+    json!({"unit":unit,"rows":row_count,"measured_rows":measured,"unknown_rows":row_count-measured,
         "measured_input_tokens":(measured>0).then_some(total),"measured_cached_tokens":(measured>0).then_some(cached),
-        "cache_write_tokens":(complete&&known_writes==rows.len()).then_some(writes),
+        "cache_write_tokens":(complete&&known_writes==row_count).then_some(writes),
         "measured_token_hit_pct":rate,"overall_token_hit_pct":if complete{rate}else{None},
-        "measured_hit_rows":hits,"overall_row_hit_pct":if complete{pct(hits,rows.len() as u64)}else{None},
+        "measured_hit_rows":hits,"overall_row_hit_pct":if complete{pct(hits,row_count as u64)}else{None},
         "invoice_verified":false})
 }

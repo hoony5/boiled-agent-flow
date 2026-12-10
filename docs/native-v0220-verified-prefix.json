@@ -1,0 +1,46 @@
+{
+  "after": {
+    "p50_ms": 183.22225,
+    "p95_ms": 194.143333,
+    "samples_ms": [
+      178.38004199999997,
+      179.948958,
+      183.22225,
+      183.449167,
+      194.143333
+    ]
+  },
+  "append_index_bytes": 18624512,
+  "before": {
+    "p50_ms": 367.681125,
+    "p95_ms": 377.42679200000003,
+    "samples_ms": [
+      366.58000000000004,
+      367.255875,
+      367.681125,
+      374.55737500000004,
+      377.42679200000003
+    ]
+  },
+  "complete_logical_tables_equal": true,
+  "fresh_index_bytes": 18620416,
+  "initial_private_build_and_publish": {
+    "p50_ms": 371.86766700000004,
+    "p95_ms": 382.816875,
+    "samples_ms": [
+      358.10162499999996,
+      359.287042,
+      371.86766700000004,
+      372.572958,
+      382.816875
+    ]
+  },
+  "kind": "private_append_only_v2",
+  "pairs": 5,
+  "query_fixture_equal": true,
+  "scope": "all original sources reverified, append new SQL and FTS rows, full integrity checks and complete SQLite backup publication; no attachment reuse or external prior-index trust",
+  "sections_per_source": 16,
+  "sources_after": 550,
+  "sources_before": 500,
+  "warmups": 1
+}

@@ -53,24 +53,43 @@ fn delta_ok(d: &Value) -> bool {
 fn snapshot_ok(s: &Value) -> bool {
     s.is_object() && s["tasks"].is_object() && s["component_overrides"].is_object()
 }
-fn merge(out: &mut Value, delta: &Value) -> Result<()> {
+fn retain_or_take(value: &mut Value, retain: bool) -> Value {
+    if retain {
+        value.clone()
+    } else {
+        std::mem::take(value)
+    }
+}
+fn merge(out: &mut Value, delta: &mut Value, retain: bool) -> Result<()> {
     require(delta_ok(delta), "invalid_event_delta")?;
     let tasks = out["tasks"].as_object_mut().ok_or("invalid_event_delta")?;
-    tasks.extend(delta["tasks"].as_object().unwrap().clone());
-    if let Some(value) = delta.get("component_overrides") {
-        out["component_overrides"] = value.clone();
+    let source = delta["tasks"].as_object_mut().unwrap();
+    if retain {
+        tasks.extend(source.clone());
+    } else {
+        tasks.extend(std::mem::take(source));
+    }
+    if let Some(value) = delta.get_mut("component_overrides") {
+        out["component_overrides"] = retain_or_take(value, retain);
     }
     Ok(())
 }
-fn apply_event(patch: &mut Value, e: &Value, has: &mut bool, snapshot: &mut bool) -> Result<()> {
-    if let Some(value) = e.get("snapshot") {
+fn apply_event(
+    patch: &mut Value,
+    e: &mut Value,
+    has: &mut bool,
+    snapshot: &mut bool,
+    retain: bool,
+) -> Result<()> {
+    if let Some(value) = e.get_mut("snapshot") {
         require(snapshot_ok(value), "invalid_event_snapshot")?;
-        *patch = value.clone();
+        *patch = retain_or_take(value, retain);
         *snapshot = true;
         *has = true;
     } else {
         require(*has, "invalid_event_delta")?;
-        merge(patch, &e["delta"])?;
+        let delta = e.get_mut("delta").ok_or("invalid_event_delta")?;
+        merge(patch, delta, retain)?;
     }
     Ok(())
 }
@@ -137,11 +156,13 @@ fn fold_records<'a>(
             .ok_or("journal_batch_limit")?;
         require(index < 128 && size <= MAX_BATCH, "journal_batch_limit")?;
         seq = seq.checked_add(1).ok_or("corrupt_event_chain")?;
-        let e = event(canonical, digest, seq, previous)?;
-        apply_event(&mut patch, &e, &mut has, &mut snapshot)?;
+        let mut e = event(canonical, digest, seq, previous)?;
+        apply_event(&mut patch, &mut e, &mut has, &mut snapshot, false)?;
         previous = digest;
     }
-    Ok(json!({"seq":seq,"last_digest":previous,"has_state":has,"snapshot":snapshot,"patch":patch}))
+    let mut result = json!({"seq":seq,"last_digest":previous,"has_state":has,"snapshot":snapshot});
+    result["patch"] = patch;
+    Ok(result)
 }
 
 /// Parse, canonicalize, verify and fold an entire bounded segment.
@@ -184,25 +205,24 @@ pub fn fold_segment_bytes(
         require(line.last() == Some(&b'\n'), "invalid_event_record")?;
         seq = seq.checked_add(1).ok_or("corrupt_event_chain")?;
         let mut event = strict_json::object(line).map_err(|_| "invalid_event_record")?;
-        let digest = event
-            .as_object_mut()
-            .unwrap()
-            .remove("digest")
-            .and_then(|v| v.as_str().map(str::to_owned))
-            .ok_or("corrupt_event_chain")?;
+        let digest = match event.as_object_mut().unwrap().remove("digest") {
+            Some(Value::String(s)) => s,
+            _ => return Err("corrupt_event_chain".into()),
+        };
         check_event(&event, seq, &previous)?;
         require(
             digest_ok(&digest) && strict_json::canonical_sha256(&event)? == digest,
             "corrupt_event_chain",
         )?;
-        apply_event(&mut patch, &event, &mut has, &mut snapshot)?;
+        apply_event(&mut patch, &mut event, &mut has, &mut snapshot, observe)?;
         if observe {
             event["digest"] = json!(digest);
             events.push(event);
         }
         previous = digest;
     }
-    Ok(
-        json!({"seq":seq,"last_digest":previous,"has_state":has,"snapshot":snapshot,"patch":patch,"events":events}),
-    )
+    let mut result = json!({"seq":seq,"last_digest":previous,"has_state":has,"snapshot":snapshot});
+    result["patch"] = patch;
+    result["events"] = Value::Array(events);
+    Ok(result)
 }

@@ -11,6 +11,8 @@ use std::{
 };
 mod rebuild_cache;
 pub use rebuild_cache::{CacheReport, RebuildCache};
+mod prefix_index;
+pub use prefix_index::VerifiedPrefixIndex;
 
 pub const VERSION: &str = "agent-flow-skill-rag-store.v1";
 const SCHEMA: &str = include_str!("../schema.sql");
@@ -165,7 +167,7 @@ pub struct Entry {
     #[serde(default)]
     pub skipped_references: u64,
 }
-#[derive(Default, Serialize)]
+#[derive(Clone, Default, Serialize)]
 struct Stats {
     skills: u64,
     sources: u64,
@@ -219,18 +221,8 @@ fn rebuild_format(
     cache: Option<&mut RebuildCache>,
 ) -> Result<Value> {
     require(entries.len() <= 50_000, "evidence_rag_source_count_limit")?;
-    let dest = target(db)?;
-    let replacing = dest.exists();
-    if replacing {
-        require(
-            open(&dest).and_then(|c| validated_format(&c)).ok() == Some(format),
-            "skill_rag_refuse_overwrite_non_index",
-        )?;
-    }
-    let candidate = io(tempfile::Builder::new()
-        .prefix(".evidence-build-")
-        .tempfile_in(dest.parent().unwrap()))?
-    .into_temp_path();
+    let (dest, replacing) = destination(db, format)?;
+    let candidate = build_candidate(&dest)?;
     let mut conn = sql(Connection::open(&candidate))?;
     sql(conn.execute_batch(format.schema()))?;
     let stats = ingest(&mut conn, entries, roots, format, cache)?;
@@ -239,21 +231,47 @@ fn rebuild_format(
         check_v2(&conn)?;
     }
     sql(conn.close().map_err(|(_, e)| e))?;
-    require(!linked(&dest)?, "skill_rag_database_path_unsafe")?;
+    publish_candidate(candidate, &dest, replacing, format, &stats)
+}
+fn destination(db: &Path, format: Format) -> Result<(PathBuf, bool)> {
+    let dest = target(db)?;
+    let replacing = dest.exists();
     if replacing {
         require(
             open(&dest).and_then(|c| validated_format(&c)).ok() == Some(format),
             "skill_rag_refuse_overwrite_non_index",
         )?;
-        candidate.persist(&dest).map_err(|e| e.to_string())?;
+    }
+    Ok((dest, replacing))
+}
+fn build_candidate(dest: &Path) -> Result<tempfile::TempPath> {
+    Ok(io(tempfile::Builder::new()
+        .prefix(".evidence-build-")
+        .tempfile_in(dest.parent().unwrap()))?
+    .into_temp_path())
+}
+fn publish_candidate(
+    candidate: tempfile::TempPath,
+    dest: &Path,
+    replacing: bool,
+    format: Format,
+    stats: &Stats,
+) -> Result<Value> {
+    require(!linked(dest)?, "skill_rag_database_path_unsafe")?;
+    if replacing {
+        require(
+            open(dest).and_then(|c| validated_format(&c)).ok() == Some(format),
+            "skill_rag_refuse_overwrite_non_index",
+        )?;
+        candidate.persist(dest).map_err(|e| e.to_string())?;
     } else {
         candidate
-            .persist_noclobber(&dest)
+            .persist_noclobber(dest)
             .map_err(|e| e.to_string())?;
     }
     let mut result = json!(stats);
     result["status"] = json!("rebuilt");
-    result["database"] = json!(display(&dest)?);
+    result["database"] = json!(display(dest)?);
     Ok(result)
 }
 fn ingest(
