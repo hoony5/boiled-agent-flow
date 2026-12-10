@@ -464,12 +464,68 @@ fn journal_aggregate(before: &Path, after: &Path) -> Value {
     json!({"kind":"journal_provider_aggregate_cli","pairs":15,"baseline_sha256":sha(&std::fs::read(before).unwrap()),
         "candidate_sha256":sha(&std::fs::read(after).unwrap()),"cases":cases})
 }
+
+fn projection_comparison(before: &Path, after: &Path) -> Value {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let mut cases = serde_json::Map::new();
+    for (n, sparse, ignored) in [
+        (2000, false, false),
+        (20000, false, false),
+        (20000, true, false),
+        (20000, false, true),
+    ] {
+        let mut raw = String::new();
+        for i in 0..n {
+            let seq = if i > 0 && i % 17 == 0 { i - 1 } else { i };
+            let seq = if sparse {
+                seq as u64 * 1048576
+            } else {
+                seq as u64
+            };
+            if ignored {
+                raw.push_str(&format!("data: {{\"type\":\"response.output_text.delta\",\"sequence_number\":{seq},\"delta\":\"x\",\"ignored\":{{\"id\":\"ignored\",\"nested\":[{{\"a\":1,\"b\":true}},null]}}}}\n\n"));
+            } else {
+                raw.push_str(&format!("data: {{\"type\":\"response.output_text.delta\",\"sequence_number\":{seq},\"delta\":\"x\"}}\n\n"));
+            }
+        }
+        raw.push_str("data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[{\"id\":\"complete\"}]}}\n\ndata: [DONE]\n\n");
+        let request = json!({"op":"sse_summarize","raw_base64":STANDARD.encode(raw.as_bytes()),"elapsed_seconds":vec![0.0;n+2]});
+        let mut result = compare(before, after, &request, 15);
+        result["events"] = json!(n);
+        result["frame_bytes"] = json!(raw.len());
+        cases.insert(format!("sse_{n}_sparse_{sparse}_ignored_{ignored}"), result);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("source.md");
+    let text = (0..1000)
+        .map(|i| format!("## Procedure {i}\nVerify transaction rollback. 검증 결과.\n"))
+        .collect::<String>();
+    std::fs::write(&path, text).unwrap();
+    let req = json!({"op":"parse_markdown","path":path,"roots":[dir.path()]});
+    let mut result = compare(before, after, &req, 15);
+    result["sections"] = json!(1000);
+    cases.insert("markdown_1000".into(), result);
+    json!({"kind":"native_fixed_projection_cli","pairs":15,"baseline_sha256":sha(&std::fs::read(before).unwrap()),
+        "candidate_sha256":sha(&std::fs::read(after).unwrap()),"cases":cases})
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() == 3 && args[0] == "--journal-aggregate" {
         println!(
             "{}",
             serde_json::to_string_pretty(&journal_aggregate(
+                Path::new(&args[1]),
+                Path::new(&args[2])
+            ))
+            .unwrap()
+        );
+        return;
+    }
+    if args.len() == 3 && args[0] == "--projection" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&projection_comparison(
                 Path::new(&args[1]),
                 Path::new(&args[2])
             ))

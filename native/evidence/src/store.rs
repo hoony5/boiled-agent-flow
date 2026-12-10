@@ -326,44 +326,43 @@ fn attachments(
     if entry.references.is_empty() {
         return Ok(());
     }
-    let root = absolute(
-        entry
-            .path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new(".")),
-    )?;
+    let root = attachment_root(entry)?;
     for path in &entry.references {
-        require(
-            !linked(path)? && absolute(path)?.starts_with(&root),
-            "evidence_rag_reference_outside_source_tree",
-        )?;
-        let ext = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let script = matches!(ext.as_str(), "py" | "sh" | "ps1" | "dart" | "rs");
-        if !script
-            && !matches!(
-                ext.as_str(),
-                "md" | "txt" | "json" | "yaml" | "yml" | "toml"
-            )
-        {
+        let Some(kind) = attachment_kind(path, &root)? else {
             continue;
-        }
+        };
         match parse_for_rebuild(path, None, roots, cache) {
-            Ok(parsed) => writer.insert_source(
-                &parsed,
-                &entry.name,
-                if script { "script" } else { "reference" },
-                stats,
-            )?,
+            Ok(parsed) => writer.insert_source(&parsed, &entry.name, kind, stats)?,
             Err(e) if e.contains("outside_allowed_roots") => return Err(e),
             Err(_) => stats.skipped_references += 1,
         }
     }
     Ok(())
+}
+fn attachment_root(entry: &Entry) -> Result<PathBuf> {
+    absolute(
+        entry
+            .path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )
+}
+fn attachment_kind(path: &Path, root: &Path) -> Result<Option<&'static str>> {
+    require(
+        !linked(path)? && absolute(path)?.starts_with(root),
+        "evidence_rag_reference_outside_source_tree",
+    )?;
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    Ok(match ext.as_str() {
+        "py" | "sh" | "ps1" | "dart" | "rs" => Some("script"),
+        "md" | "txt" | "json" | "yaml" | "yml" | "toml" => Some("reference"),
+        _ => None,
+    })
 }
 fn cached_execute(conn: &Connection, query: &str, params: impl rusqlite::Params) -> Result<usize> {
     sql(sql(conn.prepare_cached(query))?.execute(params))

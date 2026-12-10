@@ -1,0 +1,41 @@
+{
+  "compaction": {
+    "after": {
+      "database_bytes": 3289088,
+      "free_bytes": 0,
+      "free_pages": 0,
+      "page_count": 803,
+      "page_size": 4096
+    },
+    "before": {
+      "database_bytes": 16961536,
+      "free_bytes": 11964416,
+      "free_pages": 2921,
+      "page_count": 4141,
+      "page_size": 4096
+    },
+    "receipt": {
+      "chunks": 1700,
+      "facets": 2800,
+      "relations": 3200,
+      "skills": 100,
+      "skipped_references": 0,
+      "sources": 100,
+      "status": "rebuilt"
+    }
+  },
+  "elapsed_ms": 48.020875,
+  "fresh_bytes": 3428352,
+  "initial": {
+    "database_bytes": 16961536,
+    "free_bytes": 0,
+    "free_pages": 0,
+    "page_count": 4141,
+    "page_size": 4096
+  },
+  "logical_tables_equal": true,
+  "observations": 1,
+  "search_equal": true,
+  "sources_after": 100,
+  "sources_before": 500
+}

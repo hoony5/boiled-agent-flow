@@ -116,8 +116,12 @@ fn main() {
         let n: usize = args[1].parse().unwrap();
         assert!((1..=500).contains(&n));
         let d = tempfile::tempdir().unwrap();
-        let root = d.path().join("corpus");
-        std::fs::create_dir(&root).unwrap();
+        let root = args
+            .iter()
+            .find_map(|s| s.strip_prefix("--fixture-dir="))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| d.path().join("corpus"));
+        std::fs::create_dir_all(&root).unwrap();
         let db = d.path().join("index.db");
         let entries: Vec<_> = (0..n)
             .map(|i| {

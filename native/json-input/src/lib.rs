@@ -37,6 +37,45 @@ fn small_integer(raw: &str) -> Option<Number> {
     }
 }
 
+// Most ignored objects contain only a handful of fields. Preserve exact
+// decoded-key uniqueness, with bounded linear lookup and a tree fallback.
+struct Keys<'a> {
+    inline: [Option<Cow<'a, str>>; 8],
+    len: usize,
+    overflow: Option<std::collections::BTreeSet<Cow<'a, str>>>,
+}
+impl<'a> Keys<'a> {
+    fn new() -> Self {
+        Self {
+            inline: std::array::from_fn(|_| None),
+            len: 0,
+            overflow: None,
+        }
+    }
+    fn insert(&mut self, key: Cow<'a, str>) -> bool {
+        if let Some(tree) = &mut self.overflow {
+            return tree.insert(key);
+        }
+        if self.inline[..self.len]
+            .iter()
+            .any(|old| old.as_deref() == Some(key.as_ref()))
+        {
+            return false;
+        }
+        if self.len < self.inline.len() {
+            self.inline[self.len] = Some(key);
+            self.len += 1;
+            true
+        } else {
+            let mut tree: std::collections::BTreeSet<_> =
+                self.inline.iter_mut().filter_map(Option::take).collect();
+            let inserted = tree.insert(key);
+            self.overflow = Some(tree);
+            inserted
+        }
+    }
+}
+
 struct Parser<'a> {
     raw: &'a [u8],
     at: usize,
@@ -184,7 +223,7 @@ impl<'a> Parser<'a> {
                 if self.eat(b'}') {
                     return Ok(());
                 }
-                let mut keys = std::collections::BTreeSet::new();
+                let mut keys = Keys::new();
                 loop {
                     let key = self.string_borrowed()?;
                     self.expect(b':')?;
@@ -220,7 +259,7 @@ impl<'a> Parser<'a> {
     fn project_object(&mut self, selected: &[&str]) -> Result<Value> {
         self.expect(b'{')?;
         let mut out = Map::new();
-        let mut keys = std::collections::BTreeSet::new();
+        let mut keys = Keys::new();
         if self.eat(b'}') {
             return Ok(Value::Object(out));
         }
@@ -246,6 +285,36 @@ impl<'a> Parser<'a> {
             self.expect(b',')?;
         }
         Ok(Value::Object(out))
+    }
+
+    fn project_fields<const N: usize>(&mut self, selected: &[&str; N]) -> Result<[Field<'a>; N]> {
+        self.expect(b'{')?;
+        let mut fields = std::array::from_fn(|_| Field::Missing);
+        let mut keys = Keys::new();
+        if self.eat(b'}') {
+            return Ok(fields);
+        }
+        loop {
+            let key = self.string_borrowed()?;
+            self.expect(b':')?;
+            if let Some(i) = selected.iter().position(|name| *name == key.as_ref()) {
+                require(matches!(fields[i], Field::Missing), "duplicate_json_field")?;
+                self.space();
+                fields[i] = if self.peek() == Some(b'"') {
+                    Field::Text(self.string_borrowed()?)
+                } else {
+                    Field::Other(self.value(1)?)
+                };
+            } else {
+                require(keys.insert(key), "duplicate_json_field")?;
+                self.discard(1)?;
+            }
+            if self.eat(b'}') {
+                break;
+            }
+            self.expect(b',')?;
+        }
+        Ok(fields)
     }
 
     fn value(&mut self, depth: usize) -> Result<Value> {
@@ -309,4 +378,59 @@ pub fn canonical_projected(raw: &[u8], maximum: usize, selected: &[&str]) -> Res
     p.space();
     require(p.at == raw.len(), "invalid_json")?;
     Ok(value)
+}
+
+/// A selected top-level field. Plain UTF-8 strings borrow the original
+/// input; escaped strings and non-string values retain their exact decoding.
+pub enum Field<'a> {
+    Missing,
+    Text(Cow<'a, str>),
+    Other(Value),
+}
+impl Field<'_> {
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Self::Text(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn as_value(&self) -> &Value {
+        match self {
+            Self::Other(v) => v,
+            _ => &Value::Null,
+        }
+    }
+    pub fn into_value(self) -> Value {
+        match self {
+            Self::Missing => Value::Null,
+            Self::Text(s) => Value::String(s.into_owned()),
+            Self::Other(v) => v,
+        }
+    }
+}
+
+/// Fully validated canonical object projection into fixed fields, without
+/// allocating an outer JSON map or owned selected keys. Names must be unique.
+/// Non-object inputs are validated and returned as None.
+pub fn canonical_fields<'a, const N: usize>(
+    raw: &'a [u8],
+    maximum: usize,
+    selected: &[&str; N],
+) -> Result<Option<[Field<'a>; N]>> {
+    require(raw.len() <= maximum, "json_byte_limit")?;
+    let mut p = Parser {
+        raw,
+        at: 0,
+        canonical_numbers: true,
+    };
+    p.space();
+    let fields = if p.peek() == Some(b'{') {
+        Some(p.project_fields(selected)?)
+    } else {
+        p.discard(0)?;
+        None
+    };
+    p.space();
+    require(p.at == raw.len(), "invalid_json")?;
+    Ok(fields)
 }

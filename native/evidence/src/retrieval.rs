@@ -498,6 +498,59 @@ fn diversity_order<'a>(
     Ok(order.into_iter().map(|(_, _, index)| index).collect())
 }
 const COLUMNS:&str="c.chunk_id,c.source_id,c.heading_path_json,c.start_line,c.end_line,c.start_char,c.end_char,c.start_byte,c.end_byte,c.content_sha256,c.content,c.facets_json,s.skill_name,s.source_path,s.source_sha256,s.kind,s.description";
+// The writer emits a compact, deterministic typed facet encoding.
+// Validate that exact encoding before using the compact representation;
+// otherwise retain the complete legacy dynamic JSON value. This preserves
+// arbitrary host-owned/older index fields, number spelling and errors.
+enum SqlFacets {
+    Typed(crate::markdown::Facets),
+    Dynamic(Value),
+}
+impl SqlFacets {
+    fn parse(raw: &str) -> Result<Self> {
+        if let Ok(typed) = serde_json::from_str::<crate::markdown::Facets>(raw) {
+            // Compare the typed serialization without allocating a second
+            // encoded string. Whitespace, unknown fields, duplicate keys,
+            // unusual numbers and other noncanonical shapes use Value.
+            struct Exact<'a>(&'a [u8]);
+            impl std::io::Write for Exact<'_> {
+                fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                    let Some(rest) = self.0.strip_prefix(bytes) else {
+                        return Err(std::io::Error::other("noncanonical facets"));
+                    };
+                    self.0 = rest;
+                    Ok(bytes.len())
+                }
+                fn flush(&mut self) -> std::io::Result<()> {
+                    Ok(())
+                }
+            }
+            let mut exact = Exact(raw.as_bytes());
+            if serde_json::to_writer(&mut exact, &typed).is_ok() && exact.0.is_empty() {
+                return Ok(Self::Typed(typed));
+            }
+        }
+        serde_json::from_str(raw)
+            .map(Self::Dynamic)
+            .map_err(|_| "invalid_index_json".into())
+    }
+    fn needs_guard(&self) -> bool {
+        match self {
+            Self::Typed(v) => {
+                (v.contains_key("procedure") || v.contains_key("tool_command"))
+                    && !v.contains_key("constraint")
+                    && !v.contains_key("precondition")
+            }
+            Self::Dynamic(v) => needs_guard(v),
+        }
+    }
+    fn into_value(self) -> Value {
+        match self {
+            Self::Typed(v) => crate::markdown::wire_facets(v),
+            Self::Dynamic(v) => v,
+        }
+    }
+}
 // SQL-native representation. JSON-valued fields intentionally retain
 // their legacy shape validation timing; SQL decoding does not reject
 // a malformed heading/facet solely because it is not a typed array/map.
@@ -513,7 +566,7 @@ struct SqlHit {
     end_byte: i64,
     content_sha256: String,
     content: String,
-    facets: Value,
+    facets: SqlFacets,
     skill_name: String,
     source_path: String,
     source_sha256: String,
@@ -546,7 +599,13 @@ impl SqlHit {
             end_byte: number(8)?,
             content_sha256: text(9)?,
             content: text(10)?,
-            facets: parse(11)?,
+            facets: {
+                let raw = sql(row.get_ref(11))?;
+                match raw.as_str() {
+                    Ok(raw) => SqlFacets::parse(raw)?,
+                    Err(_) => SqlFacets::parse(&text(11)?)?,
+                }
+            },
             skill_name: text(12)?,
             source_path: text(13)?,
             source_sha256: text(14)?,
@@ -569,7 +628,7 @@ impl SqlHit {
                 ("end_byte", Value::from(self.end_byte)),
                 ("content_sha256", Value::from(self.content_sha256)),
                 ("content", Value::from(self.content)),
-                ("facets", self.facets),
+                ("facets", self.facets.into_value()),
                 ("skill_name", Value::from(self.skill_name)),
                 ("source_path", Value::from(self.source_path)),
                 ("source_sha256", Value::from(self.source_sha256)),
@@ -761,10 +820,10 @@ impl<'a> HitView<'a> {
             Self::Sql(v) => Some(v.start_line),
         }
     }
-    fn facets(self) -> &'a Value {
+    fn needs_guard(self) -> bool {
         match self {
-            Self::Json(v) => &v["facets"],
-            Self::Sql(v) => &v.facets,
+            Self::Json(v) => needs_guard(&v["facets"]),
+            Self::Sql(v) => v.facets.needs_guard(),
         }
     }
     fn content(self) -> Result<&'a str> {
@@ -1147,7 +1206,7 @@ fn assemble_ordered<T: AssemblyRow>(
         if seen.contains(id) {
             continue;
         }
-        let guard = if needs_guard(view.facets()) {
+        let guard = if view.needs_guard() {
             let parent = match &mut guards {
                 Some(guards) => guards.nearest_for(conn, view)?,
                 None => nearest_guard_for(conn, view)?.map(GuardChoice::Owned),
@@ -1251,7 +1310,7 @@ fn assemble_sql(
     let sources = order
         .iter()
         .map(|&i| &ranked[i].row)
-        .filter(|r| needs_guard(&r.facets))
+        .filter(|r| r.facets.needs_guard())
         .map(|r| r.source_id)
         .collect();
     let guards = GuardIndex::load_sources(conn, sources).ok();
@@ -1270,6 +1329,46 @@ fn assemble_sql(
 #[cfg(test)]
 mod typed_retrieval_tests {
     use super::*;
+    #[test]
+    fn compact_facets_preserve_noncanonical_and_malformed_values() {
+        for raw in [
+            r#"{"procedure":[{"end_char":2,"start_char":1,"text":"검증"}]}"#,
+            r#"{"procedure":[{"end_char":2,"start_char":1,"text":"x","extra":true}]}"#,
+            r#"{"procedure":[{"end_char":-0,"start_char":0,"text":"x"}]}"#,
+            r#"{"procedure":[{"end_char":2.0,"start_char":1,"text":"x"}]}"#,
+            r#"{"procedure":true,"constraint":null}"#,
+            r#"{"procedure":[],"constraint":[]}"#,
+            r#"{"procedure":null,"procedure":true}"#,
+            r#"{"procedure":[{"end_char":18446744073709551616,"start_char":0,"text":"x"}]}"#,
+            "{}",
+            "[]",
+            "null",
+            "true",
+            "123",
+            "\"text\"",
+            "{",
+        ] {
+            let expected =
+                serde_json::from_str::<Value>(raw).map_err(|_| "invalid_index_json".to_owned());
+            let actual = SqlFacets::parse(raw).map(|v| {
+                let guard = v.needs_guard();
+                let value = v.into_value();
+                assert_eq!(guard, needs_guard(&value), "{raw}");
+                value
+            });
+            assert_eq!(
+                actual.as_ref().map(Value::to_string),
+                expected.as_ref().map(Value::to_string),
+                "{raw}"
+            );
+        }
+        assert!(matches!(
+            SqlFacets::parse(r#"{"procedure":[{"end_char":2,"start_char":1,"text":"x"}]}"#)
+                .unwrap(),
+            SqlFacets::Typed(_)
+        ));
+    }
+
     use std::fs;
     fn legacy_search(args: Search) -> Result<Value> {
         require(

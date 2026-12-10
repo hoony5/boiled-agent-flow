@@ -522,3 +522,243 @@ fn pinned_checkpoint_restores_only_authenticated_current_manifest() {
         .unwrap();
     same(&out, &fresh);
 }
+
+#[test]
+fn private_compaction_preserves_rows_order_pins_and_reclaims_free_pages() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let m = entries(&root, 64, 24);
+    let out = d.path().join("compact.db");
+    let fresh = d.path().join("fresh.db");
+    let mut index = store::VerifiedPrefixIndex::new(32 * 1024 * 1024).unwrap();
+    index
+        .append_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    let kept = &m[..8];
+    index
+        .replace_suffix_and_publish(&out, manifest(kept), &roots)
+        .unwrap();
+    let before = index.storage().unwrap();
+    let bytes = fs::read(&out).unwrap();
+    let mut wrong = kept.to_vec();
+    wrong[0]["sha256"] = json!("0".repeat(64));
+    assert!(index
+        .compact_and_publish(&out, manifest(&wrong), &roots)
+        .is_err());
+    assert_eq!(fs::read(&out).unwrap(), bytes);
+    let result = index
+        .compact_and_publish(&out, manifest(kept), &roots)
+        .unwrap();
+    assert_eq!(result["before"], before);
+    assert_eq!(result["after"]["free_pages"], 0);
+    assert!(
+        result["after"]["database_bytes"].as_u64().unwrap()
+            < before["database_bytes"].as_u64().unwrap()
+    );
+    assert_eq!(
+        result["after"]["database_bytes"].as_u64().unwrap(),
+        fs::metadata(&out).unwrap().len()
+    );
+    store::rebuild_v2(&fresh, manifest(kept), &roots).unwrap();
+    same(&out, &fresh);
+    compare_queries(&out, &fresh, &root);
+    // Reuse remains valid after VACUUM.
+    index
+        .append_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    store::rebuild_v2(&fresh, manifest(&m), &roots).unwrap();
+    same(&out, &fresh);
+}
+#[test]
+#[ignore = "manual verified storage compaction comparison"]
+fn compaction_storage_comparison() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let m = entries(&root, 500, 16);
+    let out = d.path().join("compact.db");
+    let fresh = d.path().join("fresh.db");
+    let mut index = store::VerifiedPrefixIndex::new(128 * 1024 * 1024).unwrap();
+    index
+        .append_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    let initial = index.storage().unwrap();
+    index
+        .replace_suffix_and_publish(&out, manifest(&m[..100]), &roots)
+        .unwrap();
+    let t = Instant::now();
+    let report = index
+        .compact_and_publish(&out, manifest(&m[..100]), &roots)
+        .unwrap();
+    let elapsed = t.elapsed().as_secs_f64() * 1000.0;
+    store::rebuild_v2(&fresh, manifest(&m[..100]), &roots).unwrap();
+    same(&out, &fresh);
+    compare_queries(&out, &fresh, &root);
+    println!(
+        "COMPACTION_STORAGE={}",
+        json!({"sources_before":500,"sources_after":100,"initial":initial,"compaction":report,
+        "observations":1,"elapsed_ms":elapsed,"fresh_bytes":fs::metadata(&fresh).unwrap().len(),
+        "logical_tables_equal":true,"search_equal":true})
+    );
+}
+
+#[test]
+fn attached_manifest_reuses_groups_and_restores_pinned_checkpoint() {
+    use store::PinnedCheckpoint;
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let mut m = entries(&root, 12, 8);
+    for (i, e) in m.iter_mut().enumerate() {
+        let reference = root.join(format!("reference-{i:03}.md"));
+        let script = root.join(format!("script-{i:03}.rs"));
+        fs::write(
+            &reference,
+            "# Guard\nDo not omit verification constraints.\n",
+        )
+        .unwrap();
+        fs::write(&script, "fn verify() {}\n").unwrap();
+        e["references"] = json!([reference, script]);
+    }
+    let out = d.path().join("group.db");
+    let fresh = d.path().join("fresh.db");
+    let mut index = store::VerifiedPrefixIndex::new(32 * 1024 * 1024).unwrap();
+    index
+        .replace_manifest_and_publish(&out, manifest(&m[..10]), &roots)
+        .unwrap();
+    let got = index
+        .replace_manifest_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    let expected = store::rebuild_v2(&fresh, manifest(&m), &roots).unwrap();
+    assert_eq!(receipt(got), receipt(expected));
+    same(&out, &fresh);
+    let reference = PathBuf::from(m[9]["references"][0].as_str().unwrap());
+    fs::write(
+        &reference,
+        "# Changed reference\nVerify snapshot integrity before recovery.\n",
+    )
+    .unwrap();
+    index
+        .replace_manifest_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    store::rebuild_v2(&fresh, manifest(&m), &roots).unwrap();
+    same(&out, &fresh);
+    m[6]["references"].as_array_mut().unwrap().swap(0, 1);
+    m.remove(7);
+    m.swap(2, 3);
+    index
+        .replace_manifest_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    store::rebuild_v2(&fresh, manifest(&m), &roots).unwrap();
+    same(&out, &fresh);
+    compare_queries(&out, &fresh, &root);
+    let bytes = fs::read(&out).unwrap();
+    let bad = root.join("invalid.bin");
+    fs::write(&bad, b"unsupported").unwrap();
+    let mut wrong = m.clone();
+    wrong.last_mut().unwrap()["references"] = json!([bad]);
+    assert!(index
+        .replace_manifest_and_publish(&out, manifest(&wrong), &roots)
+        .is_err());
+    let outside = d.path().join("outside.md");
+    fs::write(&outside, "# Outside").unwrap();
+    wrong = m.clone();
+    wrong.last_mut().unwrap()["references"] = json!([outside]);
+    assert!(index
+        .replace_manifest_and_publish(&out, manifest(&wrong), &roots)
+        .is_err());
+    let broken = root.join("broken.md");
+    fs::write(&broken, [0xff, 0xfe]).unwrap();
+    wrong = m.clone();
+    wrong.last_mut().unwrap()["references"] = json!([broken]);
+    assert!(index
+        .replace_manifest_and_publish(&out, manifest(&wrong), &roots)
+        .is_err());
+    wrong = m.clone();
+    wrong[2]["skipped_references"] = json!(1);
+    assert!(index
+        .replace_manifest_and_publish(&out, manifest(&wrong), &roots)
+        .is_err());
+    assert_eq!(fs::read(&out).unwrap(), bytes);
+    assert!(index
+        .append_and_publish(&out, manifest(&m), &roots)
+        .is_err());
+    let checkpoint = d.path().join("group-checkpoint.db");
+    let producer = sha(b"fixture producer");
+    let raw = index.checkpoint(&checkpoint, &producer).unwrap();
+    let parsed: Value = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(parsed["version"], "verified-prefix-checkpoint.v2");
+    let pin = sha(&raw);
+    drop(index);
+    let mut restored = store::VerifiedPrefixIndex::restore_pinned(
+        PinnedCheckpoint {
+            database: &checkpoint,
+            receipt: &raw,
+            receipt_sha256: &pin,
+            producer_sha256: &producer,
+        },
+        32 * 1024 * 1024,
+        manifest(&m),
+        &roots,
+    )
+    .unwrap();
+    m[8]["references"].as_array_mut().unwrap().pop();
+    restored
+        .replace_manifest_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    store::rebuild_v2(&fresh, manifest(&m), &roots).unwrap();
+    same(&out, &fresh);
+    restored
+        .compact_and_publish(&out, manifest(&m), &roots)
+        .unwrap();
+    same(&out, &fresh);
+}
+#[test]
+#[ignore = "manual attachment group suffix comparison"]
+fn attachment_group_comparison() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("corpus");
+    let roots = [root.clone()];
+    let out = d.path().join("group.db");
+    let fresh = d.path().join("fresh.db");
+    let mut times = [vec![], vec![]];
+    for i in 0..6 {
+        let mut m = entries(&root, 300, 16);
+        for (j, e) in m.iter_mut().enumerate() {
+            let r = root.join(format!("reference-{j:03}.md"));
+            fs::write(&r, "# Verification\nDo not omit snapshot constraints.\n").unwrap();
+            e["references"] = json!([r]);
+        }
+        let mut index = store::VerifiedPrefixIndex::new(128 * 1024 * 1024).unwrap();
+        index
+            .replace_manifest_and_publish(&out, manifest(&m), &roots)
+            .unwrap();
+        let reference = PathBuf::from(m[290]["references"][0].as_str().unwrap());
+        fs::write(&reference, "# Changed\nAlways verify recovery evidence.\n").unwrap();
+        let mut receipts = [None, None];
+        for arm in if i % 2 == 0 { [0, 1] } else { [1, 0] } {
+            let t = Instant::now();
+            let r = if arm == 0 {
+                store::rebuild_v2(&fresh, manifest(&m), &roots)
+            } else {
+                index.replace_manifest_and_publish(&out, manifest(&m), &roots)
+            }
+            .unwrap();
+            if i > 0 {
+                times[arm].push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            receipts[arm] = Some(receipt(r));
+        }
+        assert_eq!(receipts[0], receipts[1]);
+        same(&out, &fresh);
+        if i == 0 {
+            compare_queries(&out, &fresh, &root);
+        }
+    }
+    let [before, after] = times;
+    println!(
+        "ATTACHMENT_GROUP={}",
+        json!({"main_sources":300,"references":300,"reused_groups":290,"pairs":5,"warmups":1,"before":stats(before),"after":stats(after),"logical_tables_equal":true,"search_equal":true})
+    );
+}

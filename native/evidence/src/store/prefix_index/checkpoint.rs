@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 
 const MAX_RECEIPT_BYTES: usize = 128 * 1024 * 1024;
 const VERSION: &str = "verified-prefix-checkpoint.v1";
+const VERSION_GROUPS: &str = "verified-prefix-checkpoint.v2";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -99,7 +100,11 @@ impl VerifiedPrefixIndex {
             stats: &'a Stats,
         }
         let receipt = serde_json::to_vec(&BorrowedReceipt {
-            version: VERSION,
+            version: if self.sources.iter().any(|s| !s.attachments.is_empty()) {
+                VERSION_GROUPS
+            } else {
+                VERSION
+            },
             producer_sha256,
             schema_sha256: Format::V2.schema_pin(),
             chunk_version: markdown::VERSION,
@@ -146,7 +151,9 @@ impl VerifiedPrefixIndex {
         let receipt: Receipt = serde_json::from_slice(pin.receipt)
             .map_err(|_| "skill_rag_checkpoint_receipt_invalid")?;
         require(
-            receipt.version == VERSION
+            (receipt.version == VERSION_GROUPS
+                || (receipt.version == VERSION
+                    && receipt.sources.iter().all(|s| s.attachments.is_empty())))
                 && digest_ok(pin.producer_sha256)
                 && receipt.producer_sha256 == pin.producer_sha256
                 && receipt.schema_sha256 == Format::V2.schema_pin()
@@ -159,26 +166,27 @@ impl VerifiedPrefixIndex {
             "skill_rag_checkpoint_size_or_identity",
         )?;
         require(
-            entries.len() <= 50_000
+            document_count(&entries).is_some_and(|n| n <= 50_000)
                 && entries.len() == receipt.sources.len()
-                && entries
-                    .iter()
-                    .all(|e| e.references.is_empty() && e.skipped_references == 0),
+                && entries.iter().all(|e| e.skipped_references == 0),
             "skill_rag_checkpoint_manifest_mismatch",
         )?;
         let roots = Roots::new(paths)?;
         let mut manifest_bytes = 0usize;
         let mut last_row = 0;
+        let mut source_count = 0u64;
         for (i, (source, entry)) in receipt.sources.iter().zip(&entries).enumerate() {
             manifest_bytes = manifest_bytes.saturating_add(source.payload_bytes());
+            source_count = source_count.saturating_add(1 + source.attachments.len() as u64);
             require(
                 manifest_bytes <= MAX_MANIFEST_BYTES
                     && source.last_row >= last_row
                     && source.cumulative.skills == i as u64 + 1
-                    && source.cumulative.sources == i as u64 + 1
+                    && source.cumulative.sources == source_count
                     && source.cumulative.skipped_references == 0
                     && source.cumulative.chunks == source.last_row as u64
-                    && digest_ok(&source.digest),
+                    && digest_ok(&source.digest)
+                    && source.attachments.iter().all(|r| digest_ok(&r.digest)),
                 "skill_rag_checkpoint_manifest_mismatch",
             )?;
             require(
@@ -231,22 +239,33 @@ impl VerifiedPrefixIndex {
                 "SELECT coalesce(max(chunk_row),?) FROM source_chunks WHERE source_id=?",
             ))?;
             let mut last = 0i64;
-            for (i, source) in receipt.sources.iter().enumerate() {
-                let row = sql(rows.next())?.ok_or("skill_rag_checkpoint_manifest_mismatch")?;
-                let id: i64 = sql(row.get(0))?;
-                let owner: String = sql(row.get(1))?;
-                let path: String = sql(row.get(2))?;
-                let digest: String = sql(row.get(3))?;
-                let kind: String = sql(row.get(4))?;
-                require(
-                    id == i as i64 + 1
-                        && owner == source.owner
-                        && path == source.canonical
-                        && digest == source.digest
-                        && kind == "skill",
-                    "skill_rag_checkpoint_manifest_mismatch",
-                )?;
-                last = sql(chunk_boundary.query_row(params![last, id], |r| r.get(0)))?;
+            let mut expected_id = 0i64;
+            for source in &receipt.sources {
+                for (path, digest, kind) in
+                    std::iter::once((source.canonical.as_str(), source.digest.as_str(), "skill"))
+                        .chain(
+                            source.attachments.iter().map(|r| {
+                                (r.canonical.as_str(), r.digest.as_str(), r.kind.as_str())
+                            }),
+                        )
+                {
+                    expected_id += 1;
+                    let row = sql(rows.next())?.ok_or("skill_rag_checkpoint_manifest_mismatch")?;
+                    let id: i64 = sql(row.get(0))?;
+                    let owner: String = sql(row.get(1))?;
+                    let actual_path: String = sql(row.get(2))?;
+                    let actual_digest: String = sql(row.get(3))?;
+                    let actual_kind: String = sql(row.get(4))?;
+                    require(
+                        id == expected_id
+                            && owner == source.owner
+                            && actual_path == path
+                            && actual_digest == digest
+                            && actual_kind == kind,
+                        "skill_rag_checkpoint_manifest_mismatch",
+                    )?;
+                    last = sql(chunk_boundary.query_row(params![last, id], |r| r.get(0)))?;
+                }
                 require(
                     last == source.last_row,
                     "skill_rag_checkpoint_manifest_mismatch",

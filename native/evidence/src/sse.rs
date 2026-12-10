@@ -34,13 +34,22 @@ pub struct Frames {
 }
 impl Frames {
     pub fn next(&mut self, source: &mut impl LineSource) -> Result<Option<Value>> {
-        self.next_with(source, crate::strict_json::parse)
+        let event = self.next_with(source, |raw| {
+            crate::strict_json::parse(raw).map_err(|_| "responses_sse_invalid_json".into())
+        })?;
+        if let Some(value) = &event {
+            require(
+                value.is_object() && value["type"].is_string(),
+                "responses_sse_invalid_event",
+            )?;
+        }
+        Ok(event)
     }
-    fn next_with(
+    fn next_with<T>(
         &mut self,
         source: &mut impl LineSource,
-        parse: fn(&[u8]) -> Result<Value>,
-    ) -> Result<Option<Value>> {
+        parse: impl FnOnce(&[u8]) -> Result<T>,
+    ) -> Result<Option<T>> {
         if self.ended {
             return Ok(None);
         }
@@ -76,19 +85,15 @@ impl Frames {
         Ok(None)
     }
 
-    fn finish_frame(&mut self, parse: fn(&[u8]) -> Result<Value>) -> Result<Option<Value>> {
+    fn finish_frame<T>(&mut self, parse: impl FnOnce(&[u8]) -> Result<T>) -> Result<Option<T>> {
         self.buffered = false;
         if self.data == b"[DONE]" {
             self.ended = true;
             self.data.clear();
             return Ok(None);
         }
-        let value = parse(&self.data).map_err(|_| "responses_sse_invalid_json")?;
+        let value = parse(&self.data)?;
         self.data.clear();
-        require(
-            value.is_object() && value["type"].is_string(),
-            "responses_sse_invalid_event",
-        )?;
         Ok(Some(value))
     }
 }
@@ -164,20 +169,15 @@ fn output_event(kind: &str) -> bool {
             | "response.output_text.delta"
     )
 }
-fn failure(kind: &str, event: &Value) -> Option<&'static str> {
+fn failure(kind: &str, code: Option<&str>, response: &Value) -> Option<&'static str> {
     match kind {
-        "error" => Some(error_category(event["code"].as_str(), "error")),
-        "response.failed" => Some(error_category(
-            event["response"]["error"]["code"].as_str(),
-            "failed",
-        )),
-        "response.incomplete" => Some(
-            match event["response"]["incomplete_details"]["reason"].as_str() {
-                Some("max_output_tokens") => "incomplete_max_output_tokens",
-                Some("content_filter") => "incomplete_content_filter",
-                _ => "incomplete_other",
-            },
-        ),
+        "error" => Some(error_category(code, "error")),
+        "response.failed" => Some(error_category(response["error"]["code"].as_str(), "failed")),
+        "response.incomplete" => Some(match response["incomplete_details"]["reason"].as_str() {
+            Some("max_output_tokens") => "incomplete_max_output_tokens",
+            Some("content_filter") => "incomplete_content_filter",
+            _ => "incomplete_other",
+        }),
         _ => None,
     }
 }
@@ -213,13 +213,20 @@ struct Summary {
     completed: Option<Value>,
 }
 impl Summary {
-    fn ingest(&mut self, mut event: Value, elapsed: f64) -> Result<()> {
-        let kind = event["type"].as_str().unwrap();
+    fn ingest(
+        &mut self,
+        kind: &str,
+        sequence_value: &Value,
+        delta: Option<&str>,
+        response: Value,
+        code: Option<&str>,
+        elapsed: f64,
+    ) -> Result<()> {
         // A terminal failure is never hidden by sequence deduplication.
-        if let Some(reason) = failure(kind, &event) {
+        if let Some(reason) = failure(kind, code, &response) {
             return Err(format!("responses_sse_terminal_failure:{reason}"));
         }
-        if sequence(&event["sequence_number"]).is_some_and(|n| !self.seen.insert(n)) {
+        if sequence(sequence_value).is_some_and(|n| !self.seen.insert(n)) {
             require(
                 kind != "response.completed",
                 "responses_sse_duplicate_completion_sequence",
@@ -240,17 +247,14 @@ impl Summary {
         }
         if kind.ends_with(".delta") {
             self.delta_count += 1;
-            self.delta_bytes += event["delta"].as_str().map_or(0, |s| s.len() as u64);
+            self.delta_bytes += delta.map_or(0, |s| s.len() as u64);
         }
         if kind == "response.completed" {
             require(
                 self.completed.is_none(),
                 "responses_sse_multiple_completions",
             )?;
-            self.completed = event
-                .as_object_mut()
-                .and_then(|o| o.remove("response"))
-                .filter(|v| v.is_object() && v["status"] == "completed");
+            self.completed = Some(response).filter(|v| v.is_object() && v["status"] == "completed");
             require(self.completed.is_some(), "responses_sse_invalid_completion")?;
         }
         Ok(())
@@ -275,22 +279,31 @@ impl Summary {
         ))
     }
 }
-fn summary_event(raw: &[u8]) -> Result<Value> {
-    boiled_json_input::canonical_projected(
-        raw,
-        MAX_FRAME_BYTES,
-        &["type", "sequence_number", "delta", "response", "code"],
-    )
-}
+const SUMMARY_FIELDS: [&str; 5] = ["type", "sequence_number", "delta", "response", "code"];
 pub fn consume(
     source: &mut impl LineSource,
     mut elapsed: impl FnMut() -> Result<f64>,
 ) -> Result<Value> {
     let mut frames = Frames::default();
     let mut summary = Summary::default();
-    while let Some(event) = frames.next_with(source, summary_event)? {
-        summary.ingest(event, elapsed()?)?;
-    }
+    while frames
+        .next_with(source, |raw| {
+            let fields = boiled_json_input::canonical_fields(raw, MAX_FRAME_BYTES, &SUMMARY_FIELDS)
+                .map_err(|_| "responses_sse_invalid_json")?
+                .ok_or("responses_sse_invalid_event")?;
+            let [kind, number, delta, response, code] = fields;
+            let kind = kind.as_str().ok_or("responses_sse_invalid_event")?;
+            summary.ingest(
+                kind,
+                number.as_value(),
+                delta.as_str(),
+                response.into_value(),
+                code.as_str(),
+                elapsed()?,
+            )
+        })?
+        .is_some()
+    {}
     summary.finish(elapsed()?)
 }
 pub fn replay(raw: &[u8], times: &[f64]) -> Result<Value> {
@@ -465,9 +478,75 @@ mod projected_tests {
             let maximum=if small{raw.len().saturating_sub(1)}else{raw.len()};
             let expected=old_project(raw.as_bytes(),maximum);
             let actual=boiled_json_input::canonical_projected(raw.as_bytes(),maximum,&["type","sequence_number","delta","response","code"]);
+            prop_assert_eq!(&actual,&expected);
+            let fields=boiled_json_input::canonical_fields(raw.as_bytes(),maximum,&SUMMARY_FIELDS);
+            let actual=fields.map(|fields|fields.map(|fields|{
+                Value::Object(SUMMARY_FIELDS.into_iter().zip(fields).filter_map(|(key,v)|{
+                    if matches!(v,boiled_json_input::Field::Missing){None}else{Some((key.to_owned(),v.into_value()))}
+                }).collect())
+            }));
+            let expected=expected.map(|v|v.is_object().then_some(v));
             prop_assert_eq!(actual,expected);
         }
     }
+    fn previous_replay(raw: &[u8], times: &[f64]) -> Result<Value> {
+        let mut source = Lines::new(raw);
+        let mut frames = Frames::default();
+        let mut summary = Summary::default();
+        let mut times = times.iter().copied();
+        let mut elapsed = || times.next().ok_or("responses_sse_missing_clock".to_owned());
+        while let Some(mut event) = frames.next_with(&mut source, |raw| {
+            old_project(raw, MAX_FRAME_BYTES).map_err(|_| "responses_sse_invalid_json".into())
+        })? {
+            require(
+                event.is_object() && event["type"].is_string(),
+                "responses_sse_invalid_event",
+            )?;
+            let response = event
+                .as_object_mut()
+                .unwrap()
+                .remove("response")
+                .unwrap_or(Value::Null);
+            summary.ingest(
+                event["type"].as_str().unwrap(),
+                &event["sequence_number"],
+                event["delta"].as_str(),
+                response,
+                event["code"].as_str(),
+                elapsed()?,
+            )?;
+        }
+        let result = summary.finish(elapsed()?)?;
+        require(times.next().is_none(), "responses_sse_extra_clock")?;
+        Ok(result)
+    }
+
+    proptest! {
+        #[test]
+        fn fixed_projection_replay_preserves_validation_and_clock(
+            events in prop::collection::vec(prop_oneof![
+                (any::<u64>(),".{0,24}").prop_map(|(n,delta)|json!({"type":"response.output_text.delta","sequence_number":n,"delta":delta}).to_string()),
+                Just(r#"{"type":"response.completed","response":{"status":"completed","output":[1,2]}}"#.to_owned()),
+                Just(r#"{"type":"response.failed","response":{"error":{"code":"server_error"}}}"#.to_owned()),
+                Just(r#"{"type":"error","code":"rate_limit_exceeded","sequence_number":0}"#.to_owned()),
+                Just(r#"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"content_filter"}}}"#.to_owned()),
+                Just(r#"{"type":"response.output_text.delta","sequence_number":0,"delta":"x","ignored":{"a":1,"\u0061":2}}"#.to_owned()),
+                Just(r#"{"type":"x","sequence_number":1.0,"delta":null}"#.to_owned()),
+                Just(r#"{"type":false}"#.to_owned()),
+                Just(r#"{"type":"x","ty\u0070e":"duplicate"}"#.to_owned()),
+                Just(r#"{"type":"x","a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"\u0061":0}"#.to_owned()),
+                Just(r#"{"type":"response.output_text.delta","sequence_number":340282366920938463463374607431768211456,"delta":"\uD83D\uDE00"}"#.to_owned()),
+                Just("null".to_owned()),Just("[DONE]".to_owned()),".{0,64}"
+            ],0..24),
+            clock_count in 0usize..30,
+            invalid_clock in any::<bool>()
+        ){
+            let raw=events.iter().map(|e|format!("data: {e}\n\n")).collect::<String>();
+            let times:Vec<_>=(0..clock_count).map(|i|if invalid_clock&&i==2{f64::NAN}else{i as f64/100.0}).collect();
+            prop_assert_eq!(replay(raw.as_bytes(),&times),previous_replay(raw.as_bytes(),&times));
+        }
+    }
+
     #[test]
     fn ignored_depth_and_duplicate_keys_still_fail() {
         for raw in [

@@ -65,7 +65,7 @@ pub(crate) struct ParsedDocument {
     pub chunks: Vec<Chunk>,
 }
 
-fn wire_facets(facets: Facets) -> Value {
+pub(crate) fn wire_facets(facets: Facets) -> Value {
     Value::Object(
         facets
             .into_iter()
@@ -245,9 +245,9 @@ fn fence(line: &str, current: Option<char>) -> (bool, Option<char>) {
     }
     (false, current)
 }
-type Mark = (usize, Vec<String>);
-fn marks(lines: &[&str], front: usize) -> Vec<Mark> {
-    let mut stack: Vec<(usize, String)> = Vec::new();
+type Mark<'a> = (usize, Vec<&'a str>);
+fn marks<'a>(lines: &[&'a str], front: usize) -> Vec<Mark<'a>> {
+    let mut stack: Vec<(usize, &str)> = Vec::new();
     let mut out = vec![(front, vec![])];
     let mut state = None;
     for (i, line) in lines.iter().enumerate().skip(front) {
@@ -262,8 +262,8 @@ fn marks(lines: &[&str], front: usize) -> Vec<Mark> {
         if let Some(h) = HEAD.captures(line) {
             let level = h[1].len();
             stack.retain(|(n, _)| *n < level);
-            stack.push((level, h[2].trim().to_owned()));
-            out.push((i, stack.iter().map(|(_, name)| name.clone()).collect()));
+            stack.push((level, h.get(2).unwrap().as_str().trim()));
+            out.push((i, stack.iter().map(|(_, name)| *name).collect()));
         }
     }
     out
@@ -294,15 +294,65 @@ struct Offsets {
 }
 impl Offsets {
     fn new(lines: &[&str]) -> Self {
-        let mut chars = vec![0];
-        let mut bytes = vec![0];
+        let mut chars = Vec::with_capacity(lines.len() + 1);
+        let mut bytes = Vec::with_capacity(lines.len() + 1);
+        chars.push(0);
+        bytes.push(0);
         for l in lines {
-            chars.push(chars.last().unwrap() + l.chars().count());
+            chars.push(
+                chars.last().unwrap()
+                    + if l.is_ascii() {
+                        l.len()
+                    } else {
+                        l.chars().count()
+                    },
+            );
             bytes.push(bytes.last().unwrap() + l.len());
         }
         Self { chars, bytes }
     }
 }
+fn chunk_borrowed(
+    text: &str,
+    offset: &Offsets,
+    start: usize,
+    end: usize,
+    headings: &[&str],
+    key: &str,
+) -> Chunk {
+    let (a, b) = (offset.bytes[start], offset.bytes[end]);
+    let content = &text[a..b];
+    let content_sha = sha(content.as_bytes());
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    struct HashWriter(Sha256);
+    impl Write for HashWriter {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.update(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut writer = HashWriter(Sha256::new());
+    write!(writer, "{key}:{a}:{content_sha}").expect("hash writer cannot fail");
+    let id = format!("{:x}", writer.0.finalize());
+    Chunk {
+        chunk_id: id,
+        content: content.to_owned(),
+        content_sha256: content_sha,
+        heading_path: headings.iter().map(|s| (*s).to_owned()).collect(),
+        start_line: start + 1,
+        end_line: end,
+        start_char: offset.chars[start],
+        end_char: offset.chars[end],
+        start_byte: a,
+        end_byte: b,
+        facets: classify_typed(content, offset.chars[start]),
+    }
+}
+#[cfg(test)]
 fn chunk(
     text: &str,
     offset: &Offsets,
@@ -339,10 +389,10 @@ fn chunks(text: &str, lines: &[&str], front: usize, key: &str) -> Vec<Chunk> {
             continue;
         }
         if offset.chars[end] - offset.chars[*begin] <= MAX_CHARS {
-            out.push(chunk(text, &offset, *begin, end, head, key));
+            out.push(chunk_borrowed(text, &offset, *begin, end, head, key));
         } else {
             for (start, stop) in spans(lines, &offset, *begin, end) {
-                out.push(chunk(text, &offset, start, stop, head, key));
+                out.push(chunk_borrowed(text, &offset, start, stop, head, key));
             }
         }
     }

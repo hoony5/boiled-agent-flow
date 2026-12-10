@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove per-event SSE map and selected-key allocations with fixed borrowed projection, decode canonical RAG facets into compact typed rows, borrow Markdown headings, and support verified attachment-group suffix updates and explicit private-index compaction. See [projection, groups and storage measurements](docs/native-v0220-fixed-projection-groups-verification.md).
+
 - Support verified mutable v2 suffix replacement and explicitly pinned checkpoint recovery for Rust hosts; stream guarded journal replay, borrow verified-source cache lookup keys and add opt-in macOS allocation stack diagnostics. See [mutable index and allocation measurements](docs/native-v0220-mutable-checkpoint-callsites-verification.md).
 
 - Add process-owned verified append-only v2 SQL indexing for Rust hosts, move unobserved journal state, avoid provider count strings and temporary cache projections, and keep typed RAG candidates through verification. See [prefix and aggregate measurements](docs/native-v0220-prefix-aggregate-verification.md).
