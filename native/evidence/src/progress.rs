@@ -37,6 +37,12 @@ fn observed(kind: &str, rows: &[Value]) -> Result<(Value, u64)> {
             Ok((last["value"].clone(), integer(&last["sample_count"])?))
         }
         "ratio" => {
+            for row in rows {
+                require(
+                    integer(&row["numerator"])? <= integer(&row["denominator"])?,
+                    "invalid_ratio_counts",
+                )?;
+            }
             let n = total(rows, "numerator")?;
             let d = total(rows, "denominator")?;
             require(n <= d, "invalid_ratio_counts")?;
@@ -75,14 +81,35 @@ pub fn metric(metric: &Value, rows: &[Value]) -> Result<Value> {
                 v <= target
             }
         });
-    let progress = if kind == "counter" || (kind == "ratio" && operator == ">=" && target > 0.0) {
+    let progress = if samples < minimum || value.is_none() {
+        0.0
+    } else if matches!(kind, "counter" | "ratio") && operator == ">=" && target > 0.0 {
         (100.0 * value.unwrap_or(0.0) / target).min(100.0)
     } else if passed {
         100.0
     } else {
         0.0
     };
-    let mut out = metric.clone();
+    let mut out = json!({});
+    for key in [
+        "id",
+        "name",
+        "unit",
+        "label",
+        "kind",
+        "operator",
+        "target",
+        "minimum_samples",
+        "evidence_kind",
+    ] {
+        if let Some(field) = metric.get(key) {
+            require(
+                field.is_string() || field.is_number(),
+                "invalid_metric_metadata",
+            )?;
+            out[key] = field.clone();
+        }
+    }
     out["evidence_kind"] = metric
         .get("evidence_kind")
         .cloned()
@@ -97,8 +124,12 @@ pub fn metric(metric: &Value, rows: &[Value]) -> Result<Value> {
     out["samples"] = json!(samples);
     out["observation_count"] = json!(rows.len());
     out["passed"] = json!(passed);
-    out["progress_percent"] = json!(rounded(progress, 2)?);
-    out["verification_level"] = json!("locally_logged_measurement_with_artifact_hash");
+    out["progress_percent"] = json!(if passed {
+        100.0
+    } else {
+        rounded(progress, 2)?.min(99.99)
+    });
+    out["verification_level"] = json!("supplied_observations");
     Ok(out)
 }
 pub fn metrics(values: &[Value], observations: &Value) -> Result<Value> {
@@ -107,8 +138,13 @@ pub fn metrics(values: &[Value], observations: &Value) -> Result<Value> {
         "invalid_metric_projection",
     )?;
     let mut rows = Vec::with_capacity(values.len());
+    let mut ids = BTreeSet::new();
     for m in values {
         let id = fields(m, "id")?;
+        require(
+            !id.trim().is_empty() && ids.insert(id),
+            "invalid_or_duplicate_metric_id",
+        )?;
         let obs = match observations.get(id) {
             None => &[][..],
             Some(v) => v
@@ -133,6 +169,13 @@ pub fn mission(tasks: Vec<TaskProgress>) -> Result<Value> {
     let (mut done, mut total, mut accepted) = (0usize, 0usize, 0usize);
     let count = tasks.len();
     for t in tasks {
+        let mut ids = BTreeSet::new();
+        require(
+            t.acceptance
+                .iter()
+                .all(|a| !a.trim().is_empty() && ids.insert(a.trim())),
+            "invalid_or_duplicate_acceptance",
+        )?;
         let verified = t.verified && t.acceptance.iter().all(|a| t.passed_ac.contains(a));
         let n = t.acceptance.len();
         total += n;
@@ -190,7 +233,10 @@ pub fn readiness(
             .filter(|c| c.enabled && !c.available)
             .map(|c| c.id),
     );
-    json!({"ready":enabled && blocked.is_empty(),"blocked":blocked})
+    if !enabled {
+        return json!({"ready":false,"reason":"task_disabled","blocked":blocked});
+    }
+    json!({"ready":blocked.is_empty(),"blocked":blocked})
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

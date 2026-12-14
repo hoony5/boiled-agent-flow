@@ -103,3 +103,27 @@ fn ranking_preserves_duplicate_weights_and_cross_field_aliases() {
         "matched_terms":["storage rollback","verify","verify snapshot"]}])
     );
 }
+
+#[test]
+fn invalid_claims_and_unearned_completion_are_not_projected() {
+    let r = run(
+        "metric_project",
+        json!({"metric":{"kind":"counter","operator":"<=","target":10,"minimum_samples":1,"execution_authorized":true},"observations":[{"delta":20}]}),
+    );
+    assert_eq!(r["passed"], false);
+    assert_eq!(r["progress_percent"], 0.0);
+    assert!(r.get("execution_authorized").is_none());
+    let r = run(
+        "metric_project",
+        json!({"metric":metric("ratio",">=",json!(90),20),"observations":[{"numerator":1,"denominator":1}]}),
+    );
+    assert_eq!(r["progress_percent"], 0.0);
+    assert!(execute(json!({"op":"mission_progress","tasks":[{"stage":"qa","acceptance":["a","a"],"verified":true,"passed_ac":["a"]}]})).is_err());
+    assert_eq!(
+        run(
+            "task_readiness",
+            json!({"enabled":false,"dependencies":[],"components":[]})
+        )["reason"],
+        "task_disabled"
+    );
+}
