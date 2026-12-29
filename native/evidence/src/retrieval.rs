@@ -15,7 +15,7 @@ pub fn terms(query: &str, aliases: &[String], stop: &[String]) -> Result<Vec<Str
         !query.is_empty() && query.chars().count() <= 3000,
         "evidence_rag_query_missing_or_too_large",
     )?;
-    let ignored: BTreeSet<_> = stop.iter().collect();
+    let ignored: BTreeSet<_> = stop.iter().map(|word| word.trim().to_lowercase()).collect();
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for word in TERM
@@ -23,8 +23,9 @@ pub fn terms(query: &str, aliases: &[String], stop: &[String]) -> Result<Vec<Str
         .map(|m| m.as_str())
         .chain(aliases.iter().map(String::as_str))
     {
-        let word = word.to_lowercase();
+        let word = word.trim().to_lowercase();
         if (2..=40).contains(&word.chars().count())
+            && !word.contains('\0')
             && !ignored.contains(&word)
             && seen.insert(word.clone())
         {
