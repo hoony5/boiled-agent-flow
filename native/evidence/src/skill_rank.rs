@@ -113,7 +113,7 @@ pub fn rank(i: Ranking) -> Result<Value> {
             matched,
         ));
     }
-    out.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    out.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
     Ok(Value::Array(
         out.into_iter()
             .map(|(score, _, index, matched)| {

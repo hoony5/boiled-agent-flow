@@ -112,26 +112,26 @@ fn write(value: &Value, out: &mut impl std::io::Write, depth: usize) -> Result<(
             }
         }
         Value::Array(xs) => {
-            bytes(out, &[b'['])?;
+            bytes(out, b"[")?;
             for (i, x) in xs.iter().enumerate() {
                 if i != 0 {
-                    bytes(out, &[b','])?;
+                    bytes(out, b",")?;
                 }
                 write(x, out, depth + 1)?;
             }
-            bytes(out, &[b']'])?;
+            bytes(out, b"]")?;
         }
         Value::Object(xs) => {
-            bytes(out, &[b'{'])?;
+            bytes(out, b"{")?;
             // Avoid allocating and looking up keys again when the map is
             // already ordered. Feature-unified insertion-order maps still
             // use the explicit lexical ordering contract.
             let mut pair = |(i, (key, value)): (usize, (&String, &Value))| -> Result<()> {
                 if i != 0 {
-                    bytes(out, &[b','])?;
+                    bytes(out, b",")?;
                 }
                 string(out, key)?;
-                bytes(out, &[b':'])?;
+                bytes(out, b":")?;
                 write(value, out, depth + 1)
             };
             if xs.keys().is_sorted() {
@@ -141,7 +141,7 @@ fn write(value: &Value, out: &mut impl std::io::Write, depth: usize) -> Result<(
                 entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
                 entries.into_iter().enumerate().try_for_each(&mut pair)?;
             }
-            bytes(out, &[b'}'])?;
+            bytes(out, b"}")?;
         }
     }
     Ok(())

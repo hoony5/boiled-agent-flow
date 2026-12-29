@@ -274,6 +274,29 @@ fn sparse(children: &Adjacency, order: &[usize], mut work: Option<usize>) -> Opt
     }
     Some(counts)
 }
+pub fn occupancy(rows: &[Value], actors: &[String]) -> Result<Value> {
+    let mut active = Vec::new();
+    let mut owners = BTreeSet::new();
+    let mut unknown = 0usize;
+    for row in rows {
+        if row["status"] != "running" || row["queue_status"] == "done" {
+            continue;
+        }
+        active.push(fields(row, "task")?);
+        match row["owner"].as_str() {
+            Some(s) => {
+                owners.insert(s);
+            }
+            None => unknown += 1,
+        }
+    }
+    let available: Vec<_> = actors
+        .iter()
+        .filter(|s| !owners.contains(s.as_str()))
+        .skip(unknown)
+        .collect();
+    Ok(json!({"active":active,"available":available}))
+}
 
 #[cfg(test)]
 mod sparse_properties {
@@ -418,27 +441,4 @@ mod sparse_properties {
         assert_eq!(connected_counts(&compact(&children), &order, n), oracle);
         assert_eq!(connected_counts(&compact(&children), &order, n - 1), oracle);
     }
-}
-pub fn occupancy(rows: &[Value], actors: &[String]) -> Result<Value> {
-    let mut active = Vec::new();
-    let mut owners = BTreeSet::new();
-    let mut unknown = 0usize;
-    for row in rows {
-        if row["status"] != "running" || row["queue_status"] == "done" {
-            continue;
-        }
-        active.push(fields(row, "task")?);
-        match row["owner"].as_str() {
-            Some(s) => {
-                owners.insert(s);
-            }
-            None => unknown += 1,
-        }
-    }
-    let available: Vec<_> = actors
-        .iter()
-        .filter(|s| !owners.contains(s.as_str()))
-        .skip(unknown)
-        .collect();
-    Ok(json!({"active":active,"available":available}))
 }

@@ -22,7 +22,7 @@ fn markdown_is_byte_exact_including_crlf_and_unicode() {
         let a = c["start_byte"].as_u64().unwrap() as usize;
         let b = c["end_byte"].as_u64().unwrap() as usize;
         assert_eq!(&content[a..b], c["content"].as_str().unwrap());
-        assert_eq!(sha(content[a..b].as_bytes()), c["content_sha256"]);
+        assert_eq!(sha(content.get(a..b).unwrap().as_bytes()), c["content_sha256"]);
     }
     assert_eq!(
         parsed["description"],

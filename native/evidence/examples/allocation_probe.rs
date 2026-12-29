@@ -141,7 +141,7 @@ fn main() {
             })
             .collect();
         let manifest = || serde_json::from_value::<Vec<store::Entry>>(json!(entries)).unwrap();
-        store::rebuild_v2(&db, manifest(), &[root.clone()]).unwrap();
+        store::rebuild_v2(&db, manifest(), std::slice::from_ref(&root)).unwrap();
         if case == "rag-search" {
             let request = json!({"db":db,"roots":[root],"question":"verify transaction rollback recovery evidence","budget_bytes":16000});
             let args = || serde_json::from_value::<retrieval::Search>(request.clone()).unwrap();

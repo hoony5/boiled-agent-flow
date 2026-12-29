@@ -200,7 +200,7 @@ fn verified_parse_cache_rechecks_current_pin_roots_and_rebuild_rows() {
     assert_eq!(logical(&a), logical(&b));
     let mut entry = entries(&paths).remove(1);
     entry.sha256 = Some("0".repeat(64));
-    let roots = Roots::new(&[root.clone()]).unwrap();
+    let roots = Roots::new(std::slice::from_ref(&root)).unwrap();
     assert_eq!(
         cached_parse(&entry, &roots, &cache).unwrap_err(),
         "skill_rag_source_sha_drift"

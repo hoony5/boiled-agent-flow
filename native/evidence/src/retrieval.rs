@@ -1441,9 +1441,9 @@ mod typed_retrieval_tests {
         for v2 in [false, true] {
             let db = d.path().join(if v2 { "v2.db" } else { "v1.db" });
             if v2 {
-                store::rebuild_v2(&db, decode(json!(entries)).unwrap(), &[root.clone()]).unwrap();
+                store::rebuild_v2(&db, decode(json!(entries)).unwrap(), std::slice::from_ref(&root)).unwrap();
             } else {
-                store::rebuild(&db, decode(json!(entries)).unwrap(), &[root.clone()]).unwrap();
+                store::rebuild(&db, decode(json!(entries)).unwrap(), std::slice::from_ref(&root)).unwrap();
             }
             for (q, owners, dims) in [
                 (

@@ -81,7 +81,7 @@ pub(crate) fn read_prefixed(
     let prefix = status_bytes + 64;
     let mut snapshot = read_bytes(run, relative, prefix)?;
     let bytes = &snapshot[prefix..];
-    let digest = sha(&bytes);
+    let digest = sha(bytes);
     if let Some(pin) = expected {
         require(
             *pin == json!({"path":relative,"size":bytes.len(),"sha256":digest}),

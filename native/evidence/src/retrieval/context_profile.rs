@@ -98,7 +98,8 @@ fn observed_assembly(
 
 fn report(name: &str, values: &[Sample], normal: &[f64], context: &Context) -> Value {
     let mut rows = serde_json::Map::new();
-    let stages: [(&str, fn(&Sample) -> Duration); 7] = [
+    type Stage = (&'static str, fn(&Sample) -> Duration);
+    let stages: [Stage; 7] = [
         ("roots", |s: &Sample| s.roots),
         ("diversity", |s: &Sample| s.diversity),
         ("guard_query", |s: &Sample| s.guard),

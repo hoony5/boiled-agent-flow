@@ -347,7 +347,7 @@ fn native_rag_build_search_verify_and_info() {
         0,
     );
     for hit in full["hits"].as_array().unwrap() {
-        assert_eq!(retrieval::verify_chunk(hit, &[root.clone()]).unwrap(), *hit);
+        assert_eq!(retrieval::verify_chunk(hit, std::slice::from_ref(&root)).unwrap(), *hit);
     }
     let info = run(&["rag", "info", "--db", path(&db)], None, 0);
     assert_eq!(info["store_version"], "agent-flow-skill-rag-store.v1");
@@ -428,7 +428,7 @@ fn custom_native_candidates_preserve_budget_and_source_evidence() {
         });
     }
     let db = d.path().join("index.sqlite3");
-    store::rebuild(&db, entries, &[root.clone()]).unwrap();
+    store::rebuild(&db, entries, std::slice::from_ref(&root)).unwrap();
     let conn = store::open(&db).unwrap();
     let tokens = retrieval::terms("transaction rollback", &[], &[]).unwrap();
     assert!(retrieval::candidates(&conn, &[], &[], &[], 256)

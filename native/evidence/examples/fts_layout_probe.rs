@@ -41,7 +41,7 @@ fn populate(conn: &mut Connection, sources: usize, chunks: usize) {
                     _ => "Verify transaction rollback snapshot recovery artifact evidence. "
                         .repeat(4),
                 };
-                let dimension = if n % 3 == 0 {
+                let dimension = if n.is_multiple_of(3) {
                     "constraint"
                 } else {
                     "procedure"
@@ -371,15 +371,14 @@ fn incremental_floor() -> Value {
             .query_row("PRAGMA quick_check", [], |r| r.get(0))
             .unwrap();
         assert_eq!(ok, "ok");
-        assert_eq!(
+        assert!(
             conn.prepare("PRAGMA foreign_key_check")
                 .unwrap()
                 .query([])
                 .unwrap()
                 .next()
                 .unwrap()
-                .is_none(),
-            true
+                .is_none()
         );
     }
     let mut times: [Vec<f64>; 2] = Default::default();

@@ -120,8 +120,8 @@ fn v2_real_sources_preserve_logical_rows_and_fixture_search() {
     compare_logical(&a, &b);
     query_cases(&a, &b, &root);
     assert_eq!(
-        store::verify(&a, &[root.clone()]).unwrap(),
-        store::verify(&b, &[root.clone()]).unwrap()
+        store::verify(&a, std::slice::from_ref(&root)).unwrap(),
+        store::verify(&b, std::slice::from_ref(&root)).unwrap()
     );
     // Explicit INTEGER PRIMARY KEY is stable across VACUUM.
     let conn = Connection::open(&b).unwrap();
@@ -183,7 +183,7 @@ fn version_and_schema_mismatch_fail_closed_without_overwrite() {
     );
     let path = PathBuf::from(entries[0]["path"].as_str().unwrap());
     fs::write(&path, "modified transaction source").unwrap();
-    assert!(store::verify(&b, &[root.clone()])
+    assert!(store::verify(&b, std::slice::from_ref(&root))
         .unwrap_err()
         .contains("sha_drift"));
     assert!(search(&b, &root, question, &owners, &[], 36_000)
@@ -273,7 +273,7 @@ fn bounded_cache_rebuild_revalidates_all_files_and_preserves_fresh_rows() {
     let fresh = d.path().join("fresh.db");
     let cached = d.path().join("cached.db");
     let mut cache = RebuildCache::new(64, 4 * 1024 * 1024).unwrap();
-    store::rebuild_v2_cached(&cached, entries(&manifest), &[root.clone()], &mut cache).unwrap();
+    store::rebuild_v2_cached(&cached, entries(&manifest), std::slice::from_ref(&root), &mut cache).unwrap();
     let cold = cache.report();
     assert_eq!(cold.hits, 0);
     assert_eq!(cold.retained_entries, 9); // eight main sources + one reference
@@ -289,9 +289,9 @@ fn bounded_cache_rebuild_revalidates_all_files_and_preserves_fresh_rows() {
     manifest.remove(3);
     manifest.reverse();
     manifest[0]["name"] = json!("renamed-owner");
-    let mut expected = store::rebuild_v2(&fresh, entries(&manifest), &[root.clone()]).unwrap();
+    let mut expected = store::rebuild_v2(&fresh, entries(&manifest), std::slice::from_ref(&root)).unwrap();
     let mut actual =
-        store::rebuild_v2_cached(&cached, entries(&manifest), &[root.clone()], &mut cache).unwrap();
+        store::rebuild_v2_cached(&cached, entries(&manifest), std::slice::from_ref(&root), &mut cache).unwrap();
     expected.as_object_mut().unwrap().remove("database");
     actual.as_object_mut().unwrap().remove("database");
     assert_eq!(expected, actual);
@@ -328,7 +328,7 @@ fn bounded_cache_rebuild_revalidates_all_files_and_preserves_fresh_rows() {
     let mut wrong = manifest.clone();
     wrong[0]["sha256"] = json!("0".repeat(64));
     assert!(
-        store::rebuild_v2_cached(&cached, entries(&wrong), &[root.clone()], &mut cache)
+        store::rebuild_v2_cached(&cached, entries(&wrong), std::slice::from_ref(&root), &mut cache)
             .unwrap_err()
             .contains("sha_drift")
     );
@@ -352,12 +352,12 @@ fn cache_limits_are_explicit_and_oversized_values_are_not_retained() {
     let entries = || serde_json::from_value::<Vec<Entry>>(json!(manifest)).unwrap();
     for (max_entries, max_bytes, expected) in [(0, 4096, 0), (10, 1, 0), (1, 1024 * 1024, 1)] {
         let mut cache = RebuildCache::new(max_entries, max_bytes).unwrap();
-        store::rebuild_v2_cached(&db, entries(), &[root.clone()], &mut cache).unwrap();
+        store::rebuild_v2_cached(&db, entries(), std::slice::from_ref(&root), &mut cache).unwrap();
         let cold = cache.report();
         assert_eq!(cold.retained_entries, expected);
         assert!(cold.retained_payload_bytes <= max_bytes);
         assert_eq!(cold.misses, 4);
-        store::rebuild_v2_cached(&db, entries(), &[root.clone()], &mut cache).unwrap();
+        store::rebuild_v2_cached(&db, entries(), std::slice::from_ref(&root), &mut cache).unwrap();
         let hot = cache.report();
         assert_eq!(hot.hits, expected as u64);
         assert_eq!(hot.retained_entries, expected);
