@@ -12,7 +12,7 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 boiled-json-input = { path = "../json-input" }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [dev-dependencies]
 tempfile = "=3.27.0"
