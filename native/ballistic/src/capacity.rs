@@ -241,44 +241,6 @@ fn best(candidates: Vec<Candidate>) -> Candidate {
         .unwrap()
 }
 
-#[cfg(test)]
-mod availability_tests {
-    use super::Availability;
-    use proptest::prelude::*;
-
-    proptest! {
-        #[test]
-        fn lane_index_matches_independent_scan(
-            count in 1usize..257,
-            operations in prop::collection::vec((any::<usize>(), any::<u64>(), any::<u64>()), 1..256)
-        ) {
-            let mut expected = vec![0; count];
-            let mut actual = Availability::new(count);
-            for (index, finish, earliest) in operations {
-                let lane = index % count;
-                expected[lane] = finish;
-                actual.set(lane, finish);
-                for at in [0, earliest, u64::MAX] {
-                    let oracle = expected.iter().copied().enumerate()
-                        .min_by_key(|&(i, v)| (at.max(v), i)).unwrap();
-                    prop_assert_eq!(actual.select(at), oracle);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn padding_and_equal_maximum_availability_are_not_extra_lanes() {
-        let mut lanes = Availability::new(65);
-        for i in 0..65 {
-            lanes.set(i, u64::MAX);
-        }
-        assert_eq!(lanes.select(0), (0, u64::MAX));
-        lanes.set(64, 1);
-        assert_eq!(lanes.select(0), (64, 1));
-        assert_eq!(lanes.select(u64::MAX), (0, u64::MAX));
-    }
-}
 fn proof(
     tasks: &Tasks,
     deps: &Deps,
@@ -540,5 +502,44 @@ mod propagation_tests {
                 prop_assert_eq!(indexed.lanes(&critical,workers,active),legacy_lanes(&tasks,&deps,&old_critical,workers,active));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod availability_tests {
+    use super::Availability;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn lane_index_matches_independent_scan(
+            count in 1usize..257,
+            operations in prop::collection::vec((any::<usize>(), any::<u64>(), any::<u64>()), 1..256)
+        ) {
+            let mut expected = vec![0; count];
+            let mut actual = Availability::new(count);
+            for (index, finish, earliest) in operations {
+                let lane = index % count;
+                expected[lane] = finish;
+                actual.set(lane, finish);
+                for at in [0, earliest, u64::MAX] {
+                    let oracle = expected.iter().copied().enumerate()
+                        .min_by_key(|&(i, v)| (at.max(v), i)).unwrap();
+                    prop_assert_eq!(actual.select(at), oracle);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn padding_and_equal_maximum_availability_are_not_extra_lanes() {
+        let mut lanes = Availability::new(65);
+        for i in 0..65 {
+            lanes.set(i, u64::MAX);
+        }
+        assert_eq!(lanes.select(0), (0, u64::MAX));
+        lanes.set(64, 1);
+        assert_eq!(lanes.select(0), (64, 1));
+        assert_eq!(lanes.select(u64::MAX), (0, u64::MAX));
     }
 }
